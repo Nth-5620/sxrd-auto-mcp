@@ -1,9 +1,10 @@
 # SxrdAuto-MCP
 
-> **一句话**：把「确定性晶体学几何脚手架 + LLM 语义推理」的单晶解析内核，做成标准 **MCP server**（stdio）。
-> 任何支持 MCP 的 agent（ZCode / Claude / Cline / 自研）挂上即用，LLM 从此可以驱动**真实 SHELX** 解单晶。
+> **一句话**：把「确定性晶体学几何脚手架 + 三维结构语义化 + LLM 语义推理」的单晶解析内核，
+> 做成标准 **MCP server**（stdio）。任何支持 MCP 的 agent（ZCode / Claude / Cline / 自研）挂上即用，
+> LLM 从此既能驱动**真实 SHELX** 解单晶，也能**读懂**解出来的三维结构（见 §2）。
 
-- **包名** `@sxrd-auto/mcp`　**可执行** `sxrd-auto-mcp`　**MCP 工具前缀** `crystal_*`（保持不变，见 §3）
+- **包名** `@sxrd-auto/mcp`　**可执行** `sxrd-auto-mcp`　**MCP 工具前缀** `crystal_*`（保持不变，见 §4）
 - **领域核心**：`src/olex2`（34 模块）+ `src/adapter`（SHELX/CheckCIF/FCF/HKL 适配器），零宿主依赖
 - **当前状态**：417 单测 + 51 协议级 E2E 全绿，真实 SHELXT/SHELXS 求解跑通
 - **面向新手的闭环已实测跑通**：没有晶体学经验的用户在真实 harness 里被引导问出化学信息 →
@@ -137,9 +138,65 @@ select ins_build {spaceGroup:"P-1", cell:"a b c α β γ", formula:"C7 H5 Br O2"
 
 ---
 
-## 2. 文件拓扑
+---
 
-### 2.1 仓库结构（本仓库 = 源码，必须入库）
+## 2. 结构语义化（LLM 如何"看懂"三维晶体结构）
+
+LLM 拿到 `.res` 只能看到一串分数坐标——它无法从 `CU1A 0.123 0.456 0.789` 直接判断"这是什么
+化学环境、配位是否有异常、这个环是什么构象"。原始 `crystal-mcp` 的核心工作就是把三维结构
+翻译成**模型可以直接推理的语义层**；这部分在本项目里**完整继承**（17 个模块、约 5700 行）：
+
+| 模块 | 提供什么 |
+|---|---|
+| `structure.ts` (901) | 四级语义树 **Atom → Bond → Fragment → Complex**，加 `anomalies` 与 `focusHints` |
+| `geometry.ts` / `geometry-metrics.ts` | 晶格矩阵、分数↔笛卡尔、键角/二面角、平面 RMSD、特殊位置判定 |
+| `sqAlgo.ts` / `csom.ts` | 度量张量、分数距离；**CSoM 连续对称度量**（配位多面体偏离理想点群多远）、Hungarian 匹配 |
+| `shape.ts` / `shape-classify.ts` | SVD / Kabsch 叠合、配位与环的形状分类（含各配位数的容差表） |
+| `pucker.ts` | 环的 **Cremer–Pople 折叠坐标**（q₂/q₃/φ₂ → chair / boat / planar…） |
+| `fragment-metric.ts` | 羧基/羰基/吡啶氮的**内坐标偏差**与置信度 |
+| `template-library.ts` | 14 个化学模板（Zr6 / Ce12 / Zr8 / CdZn 金属簇、5 杂环、5 稠环）的 CShM 匹配 |
+| `periodicity.ts` | HM 空间群识别、对称操作、每胞成分、不对称单元、Z′ 估计 |
+| `substituent.ts` / `extend.ts` / `sym-environment.ts` | 取代基识别、从焦点原子沿键**还原完整化学片段**（跨晶胞边界）、局部对称环境 |
+| `symm.ts` (426) | 空间群表解析、对称操作、操作闭包（语义层的几何底座） |
+| `reliability.ts` / `annotation.ts` | 几何可信度评分；**程序建议 vs 人工采信**分层的标注账本 |
+
+一次真实输出（`shelx-test/e2e/cu-btb-chem47_final.ins`，Cu-BTB MOF）：
+
+```
+semantics: 33 atoms → 45 bonds → 31 fragments → 1 complex
+  ring-5  kind=ring type=chair  conf=1.00  pucker{q2=0.0012, q3=0.0625}
+  ring-6  kind=ring type=planar conf=1.00  pucker{q2=0.0000, q3=1.6544}
+  complex-1 kind=cluster center=CU1A+CU2A ligands=4      ← 无序归并后的双铜单元
+```
+
+模型不需要自己算这些。它拿到的是"第 5 个环是椅式、第 6 个环共平面、CU1A+CU2A 构成一个
+四配位金属簇"——**可以直接写进结论或据此判断模型是否合理**。
+
+### 2.1 对应的菜单入口（`analysis` 子菜单）
+
+| option | 语义产出 |
+|---|---|
+| `structure_overview` | 周期性全局块：HM 空间群、对称操作、每胞成分、不对称单元标注 |
+| `structure_summary` | 四级语义树全文（`atoms` / `bonds` / `fragments` / `complexes` / `anomalies` / `focusHints`） |
+| `structure_query` | 按需取明细（atoms \| bonds \| fragments \| complexes \| anomalies），避免一次拉 25 KB |
+| `structure_focus` | 焦点原子的配位球 + 簇球 + **Q 峰解释**（跨晶胞展开） |
+| `structure_extend` | 从焦点原子还原完整化学片段（芳香环识别、取代基） |
+| `geometry_coordination` | 配位多面体的 CSoM 点群与偏离度 |
+| `template_match` | 化学模板匹配（金属簇 SBU / 杂环 / 稠环）+ 取代基候选 |
+| `disorder_merge` | 无序拆分位点归并（消幻键 / 假簇），**纯分析不改文件** |
+| `symmetry_expand` | 不对称单元 → 全胞对称展开 |
+| `structure_panel` + `mark_fragment` / `view_ledger` | 统计面板与**标注账本**：程序给建议、LLM 决定采信，覆盖率自动重算 |
+| `constraints_gen` | 由几何分析生成约束 INS 片段（SADI / DELU / SIMU），供 rebuild 循环使用 |
+
+**它是指导性而非结论性的**：全局环枚举是几何启发式，可能把配位环误判成构象环（低置信度已标出）。
+所以文档的用法约定是——把全局层当索引，结论走**焦点层**（`structure_focus` / `structure_extend`）
+加**账本采信**（`mark_fragment`）。这条 caveat 写在 `docs/wiki/04_structure_analysis.md` 里。
+
+---
+
+## 3. 文件拓扑
+
+### 3.1 仓库结构（本仓库 = 源码，必须入库）
 
 ```
 SxrdAuto-MCP/
@@ -205,7 +262,7 @@ SxrdAuto-MCP/
 > ⚠️ **`shelx-test/` 必须入库**。它曾被误加入忽略列表，导致"全新 clone 后 `npm test` 必挂 1 条"
 > （`decodeSof` 测试读不到 `shelx-test/e2e/sample_pmmm.res`）。见 `.gitignore` 里的注释。
 
-### 2.2 运行时工作区（用户项目，**绝不入库**）
+### 3.2 运行时工作区（用户项目，**绝不入库**）
 
 ```
 <workspace>/                       ← agent 指定的项目文件夹（沙箱根）
@@ -225,9 +282,9 @@ SxrdAuto-MCP/
 
 ---
 
-## 3. 命名规范
+## 4. 命名规范
 
-### 3.1 产品标识（已冻结，改动需走破坏性变更流程）
+### 4.1 产品标识（已冻结，改动需走破坏性变更流程）
 
 | 项 | 值 | 能否改 |
 |---|---|---|
@@ -248,7 +305,7 @@ SxrdAuto-MCP/
 > 一旦改串，`regenerateReadme()` 找不到边界，会整篇重写并抹掉用户手写的自由区。
 > 若确需改名，必须先写迁移逻辑（读旧标记 → 改写成新标记 → 保留自由区）。
 
-### 3.2 源码命名
+### 4.2 源码命名
 
 | 类别 | 规范 | 示例 |
 |---|---|---|
@@ -260,7 +317,7 @@ SxrdAuto-MCP/
 | 测试文件 | `<被测模块>.test.ts`，放同级 `__tests__/` | `runcore.test.ts` |
 | 内部标记字段 | 前缀 `__`（如 `__setTask`、`__stay`），**对外返回前必须剥离** | — |
 
-### 3.3 文档命名
+### 4.3 文档命名
 
 | 类别 | 规范 |
 |---|---|
@@ -269,7 +326,7 @@ SxrdAuto-MCP/
 | 历史归档 | 移入 `docs/archive/`，文件名保持原编号（如 `49_…`、`50_…`） |
 | 操作手册 | `kebab-case.md`，动词/情境开头（`environment-setup`、`resume-session`） |
 
-### 3.4 注释与语言
+### 4.4 注释与语言
 
 - **面向 LLM 的运行时文本**（工具描述、错误、startup 载荷）→ **英文**
 - **面向维护者的代码注释/文档** → **中文**
@@ -278,9 +335,9 @@ SxrdAuto-MCP/
 
 ---
 
-## 4. 版本管理
+## 5. 版本管理
 
-### 4.1 版本号唯一来源
+### 5.1 版本号唯一来源
 
 **`package.json` 的 `version` 字段是唯一来源。**
 `src/doctor.ts` 在运行时读取它（`readServerVersion()`），不再硬编码字符串。
@@ -288,7 +345,7 @@ SxrdAuto-MCP/
 > 历史教训：v0.4.0 时 `package.json` 是 `0.4.0`，而 `SERVER_VERSION` 硬编码为 `0.3.1`，
 > 导致 `serverInfo.version` 与实际不符，消费方无法判断是否含新修复。已修正。
 
-### 4.2 语义化版本（SemVer）
+### 5.2 语义化版本（SemVer）
 
 `MAJOR.MINOR.PATCH`，当前 **0.5.0**（0.x 阶段：MINOR 可含破坏性变更，但仍需写迁移说明）。
 
@@ -296,9 +353,9 @@ SxrdAuto-MCP/
 |---|---|---|
 | 修 bug、改文案、性能优化 | **PATCH** | `0.5.0 → 0.5.1` |
 | 新增工具 / 新增 option / 新增参数（向后兼容） | **MINOR** | `0.5.0 → 0.6.0` |
-| 删除/重命名工具、改 option id 语义、改返回结构、改包名 | **MAJOR**（1.0 后）或 **MINOR + 迁移说明**（0.x 期） | 见 §4.4 |
+| 删除/重命名工具、改 option id 语义、改返回结构、改包名 | **MAJOR**（1.0 后）或 **MINOR + 迁移说明**（0.x 期） | 见 §5.4 |
 
-### 4.3 分支与提交
+### 5.3 分支与提交
 
 ```
 main                 ← 始终可发布；每个 commit 都必须 npm test 全绿
@@ -325,7 +382,7 @@ fix(runcore): 校验 name 防止沙箱逃逸（P1-1）
 chore(deps): 升级 @modelcontextprotocol/server 到 2.5.0
 ```
 
-### 4.4 破坏性变更流程
+### 5.4 破坏性变更流程
 
 当改动触及 **LLM 可见契约**（工具名、option id、返回结构、错误形态），必须：
 
@@ -335,7 +392,7 @@ chore(deps): 升级 @modelcontextprotocol/server 到 2.5.0
 4. 提供迁移说明（旧调用 → 新调用）；
 5. 若可能，保留一个 minor 周期的兼容别名。
 
-### 4.5 发布检查清单
+### 5.5 发布检查清单
 
 ```bash
 # 1. 版本号只改 package.json
@@ -365,16 +422,16 @@ test "$(node dist/server.js --version | awk '{print $2}')" = "$(node -p "require
 
 ---
 
-## 5. 开发工作流
+## 6. 开发工作流
 
-### 5.1 日常循环
+### 6.1 日常循环
 
 ```bash
 npm test                              # 改完立刻跑，约 8 秒
 npm run build && npm run e2e:mcp      # 动了接口层就跑协议级
 ```
 
-### 5.2 调试真实会话
+### 6.2 调试真实会话
 
 ```bash
 npm run session    # 规则化策略驱动器扮演 LLM，全量转录落 .crystal-test/transcripts/
@@ -383,7 +440,7 @@ npm run session    # 规则化策略驱动器扮演 LLM，全量转录落 .cryst
 转录内容：每条 LLM→server 请求、每条 server→LLM 返回、每个决策点依据、每次调用耗时。
 这是审查"LLM 到底看到了什么"的一手材料。
 
-### 5.3 加新 option 的完整步骤
+### 6.3 加新 option 的完整步骤
 
 1. 在 `src/olex2/runcore-menu.ts` 的对应节点加 `{ id, label, params, required, flow, requires, run }`；
 2. option id 用 `snake_case`，**不得复用已废弃的 id**；
@@ -395,7 +452,7 @@ npm run session    # 规则化策略驱动器扮演 LLM，全量转录落 .cryst
 6. 加 E2E 断言（`scripts/e2e-mcp-client.mjs`）；
 7. `npm test` + `npm run e2e:mcp` 全绿后提交。
 
-### 5.4 输出契约（不可违反）
+### 6.4 输出契约（不可违反）
 
 ```
 message  → 单行程序摘要（一次，不在 result 内重复）
@@ -410,7 +467,7 @@ error    → 失败（★ 应同时置 isError: true，见 P0-1）
 
 ---
 
-## 6. 已知边界
+## 7. 已知边界
 
 继承自 `crystal-mcp` v0.4.0，均为**已确认且未修复**的真实限制：
 
@@ -429,21 +486,21 @@ error    → 失败（★ 应同时置 isError: true，见 P0-1）
 
 ---
 
-## 7. 真正用户路径的实测（testbench）
+## 8. 真正用户路径的实测（testbench）
 
 单测与 E2E 只能证明"接口按约定工作"，证明不了"**没有任何晶体学经验的用户能不能把晶体解出来**"。
 为此有一套独立测试台：在真实的 agent harness（OpenCode / Claude Code）里无头对话，维护者按画像扮演用户，
 每轮自动判定工作区落点、引导式提问、求解结果、INS 正确性与工具健康度。
 详见 **[testbench/README.md](testbench/README.md)**。
 
-### 7.1 环境
+### 8.1 环境
 
 - WSL2（Debian）+ Node 24 + OpenCode 1.19、Claude Code 2.1；SHELX 用仓库 `bin/` 的 Windows 版经 WSL interop 执行。
 - `bash testbench/tools/setup-wsl.sh` 可重复执行；`sxrd-bench doctor --probe` 验证
   "两个 harness 都能连上 MCP、且 MCP 子进程 cwd = 对话文件夹"。
 - 模型：OpenCode 自带免凭据模型即可跑；外部 provider 的 key 只放 `~/.sxrd-bench/secrets.env`。
 
-### 7.2 实测发现（每一条都已修复，并留有检查项）
+### 8.2 实测发现（每一条都已修复，并留有检查项）
 | **INS 往返（parse→generate）静默改坏模型**：波长写成 `CELL 1`、原子类型列写元素符号、多个 SYMM 拼一行、重复 SYMM 只留最后一条、`LATT -1` 退化成 `LATT 1`、ZERR/TEMP 位置错、原子行宽度错、sof 写解码值 | SHELXL 直接拒绝整份文件（`ATOM NAMES NOT ALLOWED` / `MISPLACED SYMM` / `NO ATOMS FOR SFLS`），或**静默**把 23 个对称操作压成 1 个、把 P-1 变成 P1、把占位 1.0 变成 0.1667 | 统一到单一 `generateIns`（删掉重复实现），按 SHELXL 自己的 .res 输出顺序与固定列宽重写；`verify-roundtrip.mjs` 接真实 SHELXL 守着 |
 
 | 发现 | 后果 | 处理 |
@@ -457,7 +514,7 @@ error    → 失败（★ 应同时置 isError: true，见 P0-1）
 | **OpenCode 用环境变量 `PWD` 判定项目目录** | 从别处拉起时项目级配置（MCP 注册、权限）全部失效，agent 还去读开发仓库 | 启动 harness 前把 `PWD` 对齐到对话文件夹 |
 | **HKLF 4 的列含义弄错**（把 F 写进第 4 列） | 数据自检"通过"，但真值模型精修 R1 都有 0.165，SHELXT 只给假解 | 生成器按 F²/σ(F²) 输出；自检脚本独立实现；再以真实 SHELX 收口 |
 
-### 7.3 里程碑（合成基准，OpenCode 内置模型）
+### 8.3 里程碑（合成基准，OpenCode 内置模型）
 
 | 阶段 | 结果 |
 |---|---|
@@ -465,7 +522,7 @@ error    → 失败（★ 应同时置 isError: true，见 P0-1）
 | `ins_build` + skill | 第 1 轮先问 3 个 intake 问题；第 2–3 轮 `ins_build → solve_xt → refine_n` 走通，R1 = 0.0159 |
 | 跨层导航 + `add_h` | `ins_build → solve_xt → refine_n → add_h → refine_n` 一条路走完，**R1 = 0.0169、GooF 0.67**，检查项全绿，并在结论里主动说明"Z=2 是假设、这是教学数据" |
 
-## 8. 与上游 crystal-mcp 的关系
+## 9. 与上游 crystal-mcp 的关系
 
 | | crystal-mcp | SxrdAuto-MCP（本仓库） |
 |---|---|---|
@@ -478,6 +535,10 @@ error    → 失败（★ 应同时置 isError: true，见 P0-1）
 | 版本 | 0.4.0 | 0.5.0（分叉起点） |
 | 改进跟踪 | — | `docs/MCP-COMPLIANCE-BACKLOG.md` |
 
+> 领域核心**零修改迁入**的含义包括 §2 的整套结构语义化能力：`structure.ts` 的四级语义树、
+> Cremer–Pople 折叠分析、CSoM 配位对称度量、化学模板库与标注账本都来自上游 `crystal-mcp` v0.4.0，
+> 不是本仓库新增的。本仓库在其上补的是**面向零基础用户的入口层**：`ins_build`（确定性生成 `.ins`）、
+> `add_h`（加氢落地）、跨层菜单导航、Agent Skills 分发，以及 §8 的独立 harness 测试台。
 **分叉时所做的非领域改动**（全部不影响 `src/olex2/` 领域逻辑）：
 
 1. `package.json`：包名、bin、描述、版本 → 0.5.0；
@@ -490,6 +551,6 @@ error    → 失败（★ 应同时置 isError: true，见 P0-1）
 
 ---
 
-## 9. License
+## 10. License
 
 MIT（与 `crystal-mcp` 一致；OLEX2 派生代码遵循其 BSD 许可，见 `docs/archive/` 与上游 `crystal-plugin/docs/06`）。
