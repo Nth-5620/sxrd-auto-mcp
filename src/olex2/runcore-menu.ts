@@ -1019,7 +1019,22 @@ export function buildRuncoreMenu(): Record<string, RuncoreMenuNode> {
     analysis: {
       id: 'analysis',
       title: 'Domain analysis submenu — full OLEX2-domain toolbox',
-      disclose: 'All domain capabilities of the plugin are exposed here. Requires a solved/refined model (.res) where noted.',
+      // 让 LLM 每次 show 都能看到"它能拿到什么语义"，而不是等它自己去翻 docs/wiki。
+      // 这些能力来自上游 crystal-mcp v0.4.0 的结构语义层（17 个模块），模型不需要自己算三维化学。
+      // 篇幅刻意压到 ~700 字符：show 是高频调用，这里只做"能力索引"，细节留给 structure_summary
+      // 的 result 与 docs/wiki/04。
+      disclose: [
+        'Requires a solved/refined model (.res) where noted. You do NOT compute 3D chemistry yourself — the server derives it:',
+        '  structure_summary  4-level tree Atom→Bond→Fragment→Complex + anomalies (bond vs ideal, >15%/25%) + focusHints',
+        '  fragments          kind (ring|carboxyl|fragment), type (chair|boat|planar), confidence; rings carry Cremer-Pople pucker {q2,q3,phi2}, groups carry internal-coordinate deviation',
+        '  complexes          coordination point-group fit via CSoM; metal clusters matched to templates (Zr6/Ce12/Zr8/CdZn) with CShM',
+        '  structure_overview HM space group, symmetry ops, cell content, asymmetric unit, Z-prime',
+        '  structure_focus    per-atom coordination sphere (symmetry-expanded across cell boundaries) + Q-peak interpretation',
+        '  structure_extend   reconstruct the full chemical fragment from an atom (rings, substituents)',
+        '  disorder_merge     merge overlapping split sites (de-ghost bonds); analysis only, never edits files',
+        '  structure_panel    coverage panel + annotation ledger (program suggestion vs your accepted decision)',
+        'Global ring enumeration is a geometric heuristic (low confidence is reported). Use the global layer as an index; ground conclusions in structure_focus/structure_extend plus the ledger.',
+      ].join('\n'),
       options: buildAnalysisOptions(),
     },
     // 项目/任务管理子菜单（docs/47：任务级隔离 + 索引 + 经验笔记）
