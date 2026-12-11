@@ -91,7 +91,7 @@ node dist/server.js --doctor
 
 ## 让 agent 自己部署
 
-读到这里的是人类，但部署通常由 agent 执行。把下面这段连同仓库地址一起发给它即可：
+部署通常由 agent 执行。把下面这段连同仓库地址一起发给它即可：
 
 ```
 帮我部署这个 MCP server：https://github.com/Nth-5620/sxrd-auto-mcp
@@ -99,9 +99,18 @@ node dist/server.js --doctor
 请先读仓库里的 DEPLOY.md：
 https://raw.githubusercontent.com/Nth-5620/sxrd-auto-mcp/main/DEPLOY.md
 
-按它执行，逐条验证，不要跳过验证步骤；SHELX 需要我自己去官网注册下载，
-你先完成其余步骤，最后告诉我缺什么。
+按它执行，逐条验证，不要跳过验证步骤。
 ```
+
+> **SHELX 需要你本人准备**（学术免费，但需在 <https://shelx.uni-goettingen.de/> 注册后下载，
+> 许可不允许第三方代为分发）。部署到这一步时，让 agent 引导你完成下面任一种方式：
+>
+> - **你自己下载并放好**：把 `shelxt` / `shelxl`（Windows 上是 `.exe`）放进仓库的 `bin/` 目录，
+>   或任意一个目录，然后把位置告诉 agent；
+> - **让 agent 帮你搬**：如果你机器上已经有 SHELX（比如 OLEX2 自带的 `olex2/shelx*`），
+>   或你已经下载到了某个文件夹，把那个路径告诉 agent，它可以帮你**复制**到 `bin/` 并验证能否执行。
+>
+> 它只做复制与验证，不会替你下载，也不会从非官方来源获取二进制。
 
 [DEPLOY.md](DEPLOY.md) 是**给 agent 的可执行 runbook**：每步都有验证命令与失败处理，
 包含各客户端的配置写法、skills 安装、以及"哪些事不能替用户做"（下载 SHELX 二进制）。
