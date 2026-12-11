@@ -11,20 +11,24 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { identifySpaceGroup, cellContentFromUnit, structureOverview, renderOverview, isCentrosymmetricSpaceGroupName, parseFormula } from '../periodicity.ts'
 import { parseIns } from '../ins.ts'
 
-const SAMPLES = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', '..', 'samples')
+const FIXTURES = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', '..', 'fixtures-private')
+
+// 真实衍射数据夹具不随源码公开；缺失时相关测试跳过
+const HAS_HNO3 = existsSync(join(FIXTURES, 'HNO3_auto.ins'))
+const SKIP = { skip: !HAS_HNO3 && '真实数据夹具缺失（fixtures-private/）' }
 
 function sample(name: string): string {
-  return readFileSync(join(SAMPLES, name), 'utf-8')
+  return readFileSync(join(FIXTURES, name), 'utf-8')
 }
 
-test('identifySpaceGroup：真实 HNO3_auto.ins（LATT -2 + 11 SYMM）→ I23 #197 cubic 非中心对称', () => {
+test('identifySpaceGroup：真实 HNO3_auto.ins（LATT -2 + 11 SYMM）→ I23 #197 cubic 非中心对称', SKIP, () => {
   const sg = identifySpaceGroup(sample('HNO3_auto.ins'))
   assert.ok(sg, '应识别出空间群')
   assert.equal(sg!.name, 'I23')
@@ -35,7 +39,7 @@ test('identifySpaceGroup：真实 HNO3_auto.ins（LATT -2 + 11 SYMM）→ I23 #1
   assert.equal(sg!.symops.length, 12, '操作表达式含恒等')
 })
 
-test('identifySpaceGroup：LATT 2 + I23 的 11 个操作 → Im-3 #204（SHELX 语义：正 LATT 自动补反演）', () => {
+test('identifySpaceGroup：LATT 2 + I23 的 11 个操作 → Im-3 #204（SHELX 语义：正 LATT 自动补反演）', SKIP, () => {
   const body = sample('HNO3_auto.ins')
   const withCentroLatt = body.replace(/^LATT -2\s*$/m, 'LATT 2')
   const sg = identifySpaceGroup(withCentroLatt)
@@ -69,7 +73,7 @@ test('isCentrosymmetricSpaceGroupName：Im-3=true, I23=false, 未知=null', () =
   assert.equal(isCentrosymmetricSpaceGroupName('Not-A-Group'), null)
 })
 
-test('cellContentFromUnit：样品 UNIT 为制备占位值（各元素全 266）→ 如实解析 + 附事实性备注', () => {
+test('cellContentFromUnit：样品 UNIT 为制备占位值（各元素全 266）→ 如实解析 + 附事实性备注', SKIP, () => {
   const { model } = parseIns(sample('HNO3_auto.ins'))
   const cc = cellContentFromUnit(model)
   assert.ok(cc, 'UNIT 行存在，应解析出每胞成分')
@@ -81,7 +85,7 @@ test('cellContentFromUnit：样品 UNIT 为制备占位值（各元素全 266）
   assert.match(cc!.note ?? '', /all element counts are equal \(266\)/)
 })
 
-test('structureOverview：真实样品 → HM 名 + 角度 + 不对称单元标注 + 每胞成分 + Z 估算', () => {
+test('structureOverview：真实样品 → HM 名 + 角度 + 不对称单元标注 + 每胞成分 + Z 估算', SKIP, () => {
   const o = structureOverview(sample('HNO3_auto-solved.res'), { formula: 'C41 N4 O11 Cu2' })
   assert.equal(o.spaceGroup?.name, 'I23')
   assert.equal(o.cell.alpha, 90)

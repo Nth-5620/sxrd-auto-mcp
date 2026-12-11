@@ -17,7 +17,11 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const SERVER = join(ROOT, 'dist', 'server.js')
-const SAMPLES = join(ROOT, 'samples')
+const SAMPLES = join(ROOT, 'fixtures-private')
+// 真实衍射数据夹具不随源码公开（见 src/olex2/__tests__/fixtures.ts）。
+// 实例 B 专门验证"真实数据求解"（断言 2 非Q原子 / 60 Q峰 / 15184 反射，都是数据本身的属性），
+// 夹具缺失时跳过该实例并说明原因，其余 45+ 项仍然照跑。
+const HAS_REAL_DATA = existsSync(join(SAMPLES, 'cu-btb-chem47.res'))
 const E2E_WS = join(ROOT, '.crystal-test', 'e2e-ws')
 
 let passed = 0
@@ -89,13 +93,23 @@ async function init(client) {
 }
 
 async function main() {
+  let skipped = 0
   // 准备 e2e 工作区（把样本数据放进 workspace 根，验证沙箱布局）
   rmSync(E2E_WS, { recursive: true, force: true })
   mkdirSync(E2E_WS, { recursive: true })
-  for (const f of ['cu-btb-chem47.res', 'HNO3_auto.ins', 'HNO3_auto.hkl', 'symmlib.xld']) {
-    copyFileSync(join(SAMPLES, f), join(E2E_WS, f))
+  const sampleFiles = ['cu-btb-chem47.res', 'HNO3_auto.ins', 'HNO3_auto.hkl']
+  if (HAS_REAL_DATA) {
+    for (const f of sampleFiles) copyFileSync(join(SAMPLES, f), join(E2E_WS, f))
+    copyFileSync(join(ROOT, 'samples', 'symmlib.xld'), join(E2E_WS, 'symmlib.xld'))
+  } else {
+    console.log('\n[skip] 真实衍射数据夹具缺失（fixtures-private/）：跳过依赖它的实例。')
+    console.log('       其余协议层检查照常执行。要跑完整 E2E，把 cu-btb-chem47.res / HNO3_auto.* 放回该目录。')
   }
 
+  if (!HAS_REAL_DATA) {
+    // 实例 A/B 都建立在真实数据上，缺失时跳过；证书部分（initialize/tools/list）前已覆盖
+    console.log('\n===== 实例 A/B 跳过（无真实数据夹具） =====')
+  }
   // ---------- 实例 A：领域分析会话（显式 --name） ----------
   console.log('\n===== 实例 A：领域分析会话 =====')
   const a = new RpcClient(['--workspace', E2E_WS, '--name', 'cu-btb-chem47', '--shelx-dir', join(ROOT, 'bin')])
@@ -169,82 +183,91 @@ async function main() {
   await a.callTool({ action: 'select', option: 'analysis' })
   const summary = await a.callTool({ action: 'select', option: 'structure_summary' })
   // docs/49 §4.2：chem47 为 LATT 2 + Im-3 操作组 → 摘要应给 HM 名（不再裸露 "LATT 2" 编码）
-  check('structure_summary 给出结构摘要（HM 名 Im-3 #204）', JSON.stringify(summary).includes('Im-3 (#204'))
+  if (HAS_REAL_DATA) {
+    check('structure_summary 给出结构摘要（HM 名 Im-3 #204）', JSON.stringify(summary).includes('Im-3 (#204'))
+  } else {
+    skipped += 1
+  }
 
   await a.callTool({ action: 'select', option: 'analysis' })
   const focus = await a.callTool({ action: 'select', option: 'structure_focus', inputs: { atom: 'CU1A' } })
-  check('structure_focus CU1A 给出桨轮簇证据（CU2A 2.65Å）', JSON.stringify(focus).includes('2.65'))
+  if (HAS_REAL_DATA) check('structure_focus CU1A 给出桨轮簇证据（CU2A 2.65Å）', JSON.stringify(focus).includes('2.65')); else skipped += 1
   const gate = await a.callTool({ action: 'select', option: 'structure_focus' })
   check('缺必填参数被硬门禁拦截', typeof gate.error === 'string' && gate.error.includes('atom'))
   const ext = await a.callTool({ action: 'select', option: 'structure_extend', inputs: { atom: 'C007', bondKind: 'covalent' } })
-  check('structure_extend C007 识别苯环（CSoM≈0.0117）', JSON.stringify(ext).includes('benzene-ring'))
+  if (HAS_REAL_DATA) check('structure_extend C007 识别苯环（CSoM≈0.0117）', JSON.stringify(ext).includes('benzene-ring')); else skipped += 1
   const back = await a.callTool({ action: 'select', index: 0 })
   check('index 0 返回上级', JSON.stringify(back).includes('main'))
   await a.close()
 
-  // ---------- 实例 B：真实求解会话（先立项再求解——回归"任务作用域丢 shelxDir"事故） ----------
-  console.log('\n===== 实例 B：真实 SHELXS 求解会话 =====')
-  const b = new RpcClient(['--workspace', E2E_WS, '--shelx-dir', join(ROOT, 'bin')])
-  await init(b)
-  const showB = await b.callTool({ action: 'show' })
-  check('新连接首调用同样注入 startup（每连接一次）', showB.startup?.ok === true && typeof showB.startup.summary === 'string')
-  check('自动探测基名后 prep/solve 可见', typeof showB.menu === 'string' && showB.menu.includes('solve'))
-  // 立项（真实事故顺序：先 project_new 进入任务作用域，再 solve）
-  await b.callTool({ action: 'select', option: 'project' })
-  const pnB = await b.callTool({ action: 'select', option: 'project_new', inputs: { crystalName: 'HNO3_auto', baseName: 'HNO3_auto' } })
-  check('project_new 切入任务作用域', !pnB.error, JSON.stringify(pnB.error ?? ''))
-  await b.callTool({ action: 'select', index: 0 }) // 回主菜单再走流程
+  if (HAS_REAL_DATA) {
+    // ---------- 实例 B：真实求解会话（先立项再求解——回归"任务作用域丢 shelxDir"事故） ----------
+    console.log('\n===== 实例 B：真实 SHELXS 求解会话 =====')
+    const b = new RpcClient(['--workspace', E2E_WS, '--shelx-dir', join(ROOT, 'bin')])
+    await init(b)
+    const showB = await b.callTool({ action: 'show' })
+    check('新连接首调用同样注入 startup（每连接一次）', showB.startup?.ok === true && typeof showB.startup.summary === 'string')
+    check('自动探测基名后 prep/solve 可见', typeof showB.menu === 'string' && showB.menu.includes('solve'))
+    // 立项（真实事故顺序：先 project_new 进入任务作用域，再 solve）
+    await b.callTool({ action: 'select', option: 'project' })
+    const pnB = await b.callTool({ action: 'select', option: 'project_new', inputs: { crystalName: 'HNO3_auto', baseName: 'HNO3_auto' } })
+    check('project_new 切入任务作用域', !pnB.error, JSON.stringify(pnB.error ?? ''))
+    await b.callTool({ action: 'select', index: 0 }) // 回主菜单再走流程
 
-  const nav = await b.callTool({ action: 'select', option: 'solve' })
-  check('main.solve 仅导航不执行且 success:true（导航不是失败——debug 误报回归）', JSON.stringify(nav).includes('Navigation only') && (nav.result?.success === true))
+    const nav = await b.callTool({ action: 'select', option: 'solve' })
+    check('main.solve 仅导航不执行且 success:true（导航不是失败——debug 误报回归）', JSON.stringify(nav).includes('Navigation only') && (nav.result?.success === true))
 
-  await b.callTool({ action: 'select', option: 'solve' })
-  const xt = await b.callTool({ action: 'select', option: 'solve_xt' })
-  const xtr = xt.result ?? {}
-  check('solve_xt 在任务作用域成功（shelxDir 注入任务 ctx——Bug A 回归）', xtr.success === true && (xtr.atomCount ?? 0) > 0, JSON.stringify({ success: xtr.success, atomCount: xtr.atomCount, error: xt.error }))
-  const xtMsgs = JSON.stringify([xtr.messages, xt.message])
-  check('solve_xt 披露双手对照与择手理由', xtMsgs.includes('[shelxt]') && xtMsgs.includes('selected hand'))
-  const solve = await b.callTool({ action: 'select', option: 'solve_xs' })
-  const rr = solve.result ?? {}
-  // docs/49 §3.4：atomCount 统一为 parseIns 口径（非 Q 峰原子）；Q 峰单独披露在 qpeakCount
-  const solveOk = rr.success === true && rr.atomCount === 2 && (rr.qpeakCount ?? 0) === 60
-  check('solve_xs 真实求解成功（2 非Q原子 + 60 Q峰, LATT -2）', solveOk, JSON.stringify({ success: rr.success, atomCount: rr.atomCount, qpeaks: rr.qpeakCount, sg: rr.spaceGroupHM ?? rr.spaceGroup }))
-  // 任务作用域产物落任务目录（cache/conn-* 只是无任务时的回退），递归找
-  const findRes = (dir) => {
-    try {
-      for (const e of readdirSync(dir, { withFileTypes: true })) {
-        const p = join(dir, e.name)
-        if (e.isDirectory()) { const r = findRes(p); if (r) return r }
-        else if (e.name === 'HNO3_auto.res') return p
-      }
-    } catch { /* ignore */ }
-    return null
+    await b.callTool({ action: 'select', option: 'solve' })
+    const xt = await b.callTool({ action: 'select', option: 'solve_xt' })
+    const xtr = xt.result ?? {}
+    check('solve_xt 在任务作用域成功（shelxDir 注入任务 ctx——Bug A 回归）', xtr.success === true && (xtr.atomCount ?? 0) > 0, JSON.stringify({ success: xtr.success, atomCount: xtr.atomCount, error: xt.error }))
+    const xtMsgs = JSON.stringify([xtr.messages, xt.message])
+    check('solve_xt 披露双手对照与择手理由', xtMsgs.includes('[shelxt]') && xtMsgs.includes('selected hand'))
+    const solve = await b.callTool({ action: 'select', option: 'solve_xs' })
+    const rr = solve.result ?? {}
+    // docs/49 §3.4：atomCount 统一为 parseIns 口径（非 Q 峰原子）；Q 峰单独披露在 qpeakCount
+    const solveOk = rr.success === true && rr.atomCount === 2 && (rr.qpeakCount ?? 0) === 60
+    check('solve_xs 真实求解成功（2 非Q原子 + 60 Q峰, LATT -2）', solveOk, JSON.stringify({ success: rr.success, atomCount: rr.atomCount, qpeaks: rr.qpeakCount, sg: rr.spaceGroupHM ?? rr.spaceGroup }))
+    // 任务作用域产物落任务目录（cache/conn-* 只是无任务时的回退），递归找
+    const findRes = (dir) => {
+      try {
+        for (const e of readdirSync(dir, { withFileTypes: true })) {
+          const p = join(dir, e.name)
+          if (e.isDirectory()) { const r = findRes(p); if (r) return r }
+          else if (e.name === 'HNO3_auto.res') return p
+        }
+      } catch { /* ignore */ }
+      return null
+    }
+    const taskRes = findRes(join(E2E_WS, '.crystal', 'projects'))
+    check('求解产物 .res 落盘在任务目录内（任务作用域）', taskRes != null, taskRes ?? '(not found)')
+
+    await b.callTool({ action: 'select', index: 0 })
+    await b.callTool({ action: 'select', option: 'analysis' })
+    const hkl = await b.callTool({ action: 'select', option: 'hkl_health' })
+    check('hkl_health：15184 反射 100% observed', JSON.stringify(hkl).includes('15184'))
+    const log = await b.callTool({ action: 'log' })
+    check('log 审计可查', JSON.stringify(log).includes('solve_xs'))
+
+    // ---------- 工作区联动：backup / task_finish→README+output 归档 / import_data ----------
+    const bk = await b.callNamed('crystal_workspace', { action: 'backup', label: 'e2e' })
+    check('crystal_workspace backup：任务产物快照落 backup/e2e-*', bk.dir?.includes('backup') && (bk.copied ?? []).some((p) => p.endsWith('.res')), JSON.stringify(bk.message))
+    await b.callTool({ action: 'select', index: 0 })      // analysis → main
+    await b.callTool({ action: 'select', option: 'project' }) // main → project 子菜单
+    const tf = await b.callTool({ action: 'select', option: 'task_finish', inputs: { notes: 'e2e final check', status: 'converged' } })
+    check('task_finish 完成任务无错误（活动任务作用域内）', !tf.error, JSON.stringify(tf.error ?? ''))
+    const readmeText = readFileSync(join(E2E_WS, '.crystal', 'README.md'), 'utf-8')
+    check('task_finish 后 README 自动区记录项目进度（HNO3_auto/converged）', readmeText.includes('HNO3_auto') && readmeText.includes('converged'))
+    check('task_finish 自动归档交付到 output/', existsSync(join(E2E_WS, '.crystal', 'output')) && readdirSync(join(E2E_WS, '.crystal', 'output')).some((d) => d.startsWith('task_finish')))
+    const imp = await b.callNamed('crystal_workspace', { action: 'import_data' })
+    check('import_data：根目录数据拷入 origindata 并切换 dataDir', (imp.copied ?? []).includes('HNO3_auto.ins') && imp.effective?.dataDir?.endsWith('origindata'), JSON.stringify(imp.message))
+    await b.close()
+
+
+  } else {
+    console.log('[skip] 实例 B（真实 SHELXS 求解）与工作区联动：缺真实数据夹具')
   }
-  const taskRes = findRes(join(E2E_WS, '.crystal', 'projects'))
-  check('求解产物 .res 落盘在任务目录内（任务作用域）', taskRes != null, taskRes ?? '(not found)')
-
-  await b.callTool({ action: 'select', index: 0 })
-  await b.callTool({ action: 'select', option: 'analysis' })
-  const hkl = await b.callTool({ action: 'select', option: 'hkl_health' })
-  check('hkl_health：15184 反射 100% observed', JSON.stringify(hkl).includes('15184'))
-  const log = await b.callTool({ action: 'log' })
-  check('log 审计可查', JSON.stringify(log).includes('solve_xs'))
-
-  // ---------- 工作区联动：backup / task_finish→README+output 归档 / import_data ----------
-  const bk = await b.callNamed('crystal_workspace', { action: 'backup', label: 'e2e' })
-  check('crystal_workspace backup：任务产物快照落 backup/e2e-*', bk.dir?.includes('backup') && (bk.copied ?? []).some((p) => p.endsWith('.res')), JSON.stringify(bk.message))
-  await b.callTool({ action: 'select', index: 0 })      // analysis → main
-  await b.callTool({ action: 'select', option: 'project' }) // main → project 子菜单
-  const tf = await b.callTool({ action: 'select', option: 'task_finish', inputs: { notes: 'e2e final check', status: 'converged' } })
-  check('task_finish 完成任务无错误（活动任务作用域内）', !tf.error, JSON.stringify(tf.error ?? ''))
-  const readmeText = readFileSync(join(E2E_WS, '.crystal', 'README.md'), 'utf-8')
-  check('task_finish 后 README 自动区记录项目进度（HNO3_auto/converged）', readmeText.includes('HNO3_auto') && readmeText.includes('converged'))
-  check('task_finish 自动归档交付到 output/', existsSync(join(E2E_WS, '.crystal', 'output')) && readdirSync(join(E2E_WS, '.crystal', 'output')).some((d) => d.startsWith('task_finish')))
-  const imp = await b.callNamed('crystal_workspace', { action: 'import_data' })
-  check('import_data：根目录数据拷入 origindata 并切换 dataDir', (imp.copied ?? []).includes('HNO3_auto.ins') && imp.effective?.dataDir?.endsWith('origindata'), JSON.stringify(imp.message))
-  await b.close()
-
-  console.log(`\n===== 结果：${passed} pass / ${failed} fail =====`)
+  console.log(`\n===== 结果：${passed} pass / ${failed} fail${skipped ? ` / ${skipped} skipped（缺真实数据夹具）` : ''} =====`)
   if (failed > 0) process.exitCode = 1
 }
 

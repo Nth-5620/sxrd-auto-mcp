@@ -9,24 +9,27 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseIns } from '../ins.ts'
 import { deriveSpaceGroupFromRes, expandSymmetry, loadSpaceGroups } from '../symm.ts'
 import { analyzeStructure } from '../structure.ts'
 
-const SAMPLES = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', '..', 'samples')
+const FIXTURES = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', '..', 'fixtures-private')
+
+// 真实衍射数据夹具不随源码公开（见 fixtures.ts）。缺失时本文件全部测试跳过。
+const SKIP = { skip: !existsSync(join(FIXTURES, 'HNO3_auto.ins')) && '真实数据夹具缺失（fixtures-private/）' }
 
 function sample(name: string): string {
-  return readFileSync(join(SAMPLES, name), 'utf-8')
+  return readFileSync(join(FIXTURES, name), 'utf-8')
 }
 
 // ---------------------------------------------------------------------------
 // 原始 .ins（求解态）解析
 // ---------------------------------------------------------------------------
 
-test('real: parse HNO3_auto.ins → 空间群/晶胞/SFAC/UNIT/HKLF 正确', () => {
+test('real: parse HNO3_auto.ins → 空间群/晶胞/SFAC/UNIT/HKLF 正确', SKIP, () => {
   const { model, warnings } = parseIns(sample('HNO3_auto.ins'))
   // 空间群：LATT -2（I23 非中心对称）
   assert.equal(model.spaceGroup, 'LATT -2', `空间群应为 LATT -2，实际 ${model.spaceGroup}`)
@@ -43,7 +46,7 @@ test('real: parse HNO3_auto.ins → 空间群/晶胞/SFAC/UNIT/HKLF 正确', () 
   assert.equal(model.atoms.length, 0, '求解态 .ins 应无原子')
 })
 
-test('real: 原始 .ins 保留 CELL/ZERR/TEMP 等指令不丢（避免误判为原子）', () => {
+test('real: 原始 .ins 保留 CELL/ZERR/TEMP 等指令不丢（避免误判为原子）', SKIP, () => {
   const { model } = parseIns(sample('HNO3_auto.ins'))
   // ZERR/CELL/SFAC/UNIT/HKLF 应记录在 instructions / cell
   assert.ok(model.instructions['ZERR'], 'ZERR 应记录')
@@ -56,7 +59,7 @@ test('real: 原始 .ins 保留 CELL/ZERR/TEMP 等指令不丢（避免误判为�
 // 求解产物 .res 解析
 // ---------------------------------------------------------------------------
 
-test('real: parse HNO3_auto-solved.res → 识别 Cu 金属位点 + 大量 Q 峰', () => {
+test('real: parse HNO3_auto-solved.res → 识别 Cu 金属位点 + 大量 Q 峰', SKIP, () => {
   const { model, warnings } = parseIns(sample('HNO3_auto-solved.res'))
   // SHELXS 求解产物：2 个 Cu + 60 个 Q 峰（未指认残差密度）
   const cu = model.atoms.filter((a) => a.element === 'Cu')
@@ -71,7 +74,7 @@ test('real: parse HNO3_auto-solved.res → 识别 Cu 金属位点 + 大量 Q 峰
   assert.ok(model.cell, '应解析出晶胞')
 })
 
-test('real: deriveSpaceGroupFromRes 从不含恒等的真实 SYMM 推导出含恒等的 I23（补恒等）', () => {
+test('real: deriveSpaceGroupFromRes 从不含恒等的真实 SYMM 推导出含恒等的 I23（补恒等）', SKIP, () => {
   const res = sample('HNO3_auto-solved.res')
   const sg = deriveSpaceGroupFromRes(res)
   assert.ok(sg, '应从 .res 推导出空间群')
@@ -85,7 +88,7 @@ test('real: deriveSpaceGroupFromRes 从不含恒等的真实 SYMM 推导出含�
   assert.ok(hasId, '推导出的空间群必须含恒等操作')
 })
 
-test('real: expandSymmetry 对 I23 的 Cu 位点对称展开（不丢原原子）', () => {
+test('real: expandSymmetry 对 I23 的 Cu 位点对称展开（不丢原原子）', SKIP, () => {
   const { model } = parseIns(sample('HNO3_auto-solved.res'))
   const cu = model.atoms.filter((a) => a.element === 'Cu' && !a.isQpeak)
   assert.ok(cu.length >= 1, '应有 Cu')
@@ -102,7 +105,7 @@ test('real: expandSymmetry 对 I23 的 Cu 位点对称展开（不丢原原子�
 // 求解产物语义化（analyzeStructure）
 // ---------------------------------------------------------------------------
 
-test('real: analyzeStructure 解析求解产物，识别金属簇/片段语义', () => {
+test('real: analyzeStructure 解析求解产物，识别金属簇/片段语义', SKIP, () => {
   const res = sample('HNO3_auto-solved.res')
   const s = analyzeStructure(res)
   // 求解态：识别 Cu 金属 + Q 峰；可能有金属簇或至少 atom 层
@@ -118,7 +121,7 @@ test('real: analyzeStructure 解析求解产物，识别金属簇/片段语义',
 // 标准表负载（symmlib.xld）完整性 —— 保证按空间群名查找可用
 // ---------------------------------------------------------------------------
 
-test('real: symmlib.xld 可加载且含 I23（#197）', () => {
+test('real: symmlib.xld 可加载且含 I23（#197）', SKIP, () => {
   const sgs = loadSpaceGroups()
   const i23 = sgs.find((sg) => sg.name === 'I23' || sg.latt === -2)
   assert.ok(i23, 'symmlib.xld 应包含 I23（或 LATT -2 的组）')

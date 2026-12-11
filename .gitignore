@@ -42,3 +42,9 @@ testbench/.external/
 # 导入到 ~/.sxrd-bench/external/ 后，在本地自建 scenario.json，不要提交。
 testbench/scenarios/pba-*/
 testbench/personas/novice-transfer-pba.json
+
+# ---- 真实衍射数据夹具：不入库 ----
+# 这些是真实样品的 .hkl/.ins/.res/.lst，属于测试夹具但不应随源码公开。
+# 依赖它们的测试在文件缺失时会自动跳过（见 src/olex2/__tests__/fixtures.ts）。
+# 需要跑这些测试时，把文件放回 fixtures-private/ 对应路径即可。
+fixtures-private/

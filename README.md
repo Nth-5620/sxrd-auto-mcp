@@ -199,6 +199,10 @@ ins_build {spaceGroup, cell, formula, Z} → prep → solve → refine_n → add
 5. **全局环枚举是几何启发式**，可能把配位环误判为构象环（低置信度会标出）。结论请走焦点层 + 账本。
 6. **`structure_summary` 体积较大**（约 25 KB）；需要按需取数用 `structure_query`。
 
+**真实衍射数据夹具不入库**：测试用的 `.hkl/.ins/.res` 来自真实样品，已移到仓库外的
+`fixtures-private/`（见该目录的 README）。缺失时相关测试自动跳过——全新 clone 的
+`npm test` 是 459 项 / 362 pass / 0 fail / 97 skipped，不是失败。
+
 MCP 协议层面的已知偏差（错误语义、隐式状态等）见
 [docs/MCP-COMPLIANCE-BACKLOG.md](docs/MCP-COMPLIANCE-BACKLOG.md)。
 

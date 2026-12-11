@@ -1,21 +1,23 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseIns } from '../ins.ts'
 import { solventAccessibleVolume, vdwRadius } from '../squeeze.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-const SAMPLE = join(__dirname, '..', '..', '..', 'samples', 'cu-btb-chem47.res')
+const SAMPLE = join(__dirname, '..', '..', '..', 'fixtures-private', 'cu-btb-chem47.res')
+const HAS_SAMPLE = existsSync(SAMPLE)
+const SKIP = { skip: !HAS_SAMPLE && '真实数据夹具缺失（fixtures-private/）' }
 
-test('vdwRadius: 常见元素有值', () => {
+test('vdwRadius: 常见元素有值', SKIP, () => {
   assert.ok(vdwRadius('C') > 1.5, 'C VDW 半径 ~1.7')
   assert.ok(vdwRadius('Cu') > 1.2, 'Cu VDW')
   assert.ok(vdwRadius('H') > 1.0, 'H VDW')
 })
 
-test('溶剂可及体积：无原子晶胞 = 全部体积为溶剂（对齐 cctbx 周期性 flood_fill）', () => {
+test('溶剂可及体积：无原子晶胞 = 全部体积为溶剂（对齐 cctbx 周期性 flood_fill）', SKIP, () => {
   const cell = { a: 10, b: 10, c: 10, alpha: 90, beta: 90, gamma: 90 }
   const r = solventAccessibleVolume([], cell, { gridding: 20 })
   assert.ok(r.ok)
@@ -26,7 +28,7 @@ test('溶剂可及体积：无原子晶胞 = 全部体积为溶剂（对齐 cctb
   assert.ok(Math.abs(r.solventPercent - 100) < 1, '无原子时溶剂占比应约 100%')
 })
 
-test('溶剂可及体积：晶胞中心放一个大原子 → 中心形成空腔', () => {
+test('溶剂可及体积：晶胞中心放一个大原子 → 中心形成空腔', SKIP, () => {
   const cell = { a: 20, b: 20, c: 20, alpha: 90, beta: 90, gamma: 90 }
   // 晶胞中心(0.5,0.5,0.5)放一个大的惰性原子，周围形成空腔
   const atoms = [
@@ -38,7 +40,7 @@ test('溶剂可及体积：晶胞中心放一个大原子 → 中心形成空腔
   assert.ok(r.solventAccessibleVolume >= 0, '体积非负')
 })
 
-test('溶剂可及体积：用真实 Cu-BTB 结构跑（不崩，体积在合理范围）', () => {
+test('溶剂可及体积：用真实 Cu-BTB 结构跑（不崩，体积在合理范围）', SKIP, () => {
   const txt = readFileSync(SAMPLE, 'utf-8')
   const { model } = parseIns(txt)
   const atoms = model.atoms

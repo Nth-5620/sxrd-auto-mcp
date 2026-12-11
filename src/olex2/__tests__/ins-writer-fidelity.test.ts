@@ -31,8 +31,11 @@ const PKG_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const BIN_DIR = join(PKG_ROOT, 'bin')
 const SHELXL = join(BIN_DIR, 'shelxl.exe')
 const HAS_SHELXL = existsSync(SHELXL)
-const FIXTURE_RES = join(PKG_ROOT, 'shelx-test', 'e2e', 'sample_pmmm.res')
-const FIXTURE_HKL = join(PKG_ROOT, 'shelx-test', 'e2e', 'sample_pmmm.hkl')
+// 真实衍射数据夹具不随源码公开（见 fixtures.ts），放到仓库外的 fixtures-private/
+const PRIVATE_FIXTURES = join(PKG_ROOT, 'fixtures-private')
+const hasPrivateFixtures = () => existsSync(join(PRIVATE_FIXTURES, 'e2e', 'sample_pmmm.res'))
+const FIXTURE_RES = join(PRIVATE_FIXTURES, 'e2e', 'sample_pmmm.res')
+const FIXTURE_HKL = join(PRIVATE_FIXTURES, 'e2e', 'sample_pmmm.hkl')
 
 // ---------------------------------------------------------------------------
 // 一、HyphenateIns 的折行契约（Olex2 xlib/ins.cpp:1566 的逐行移植）
@@ -94,7 +97,7 @@ function readModel(file: string): InsModel {
   return parseIns(readFileSync(file, 'utf-8')).model
 }
 
-test('normalizeInsModel：标签超 4 字符被截断（SHELX: ATOM NAMES NOT ALLOWED）', () => {
+test('normalizeInsModel：标签超 4 字符被截断（SHELX: ATOM NAMES NOT ALLOWED）', { skip: !hasPrivateFixtures() && '真实数据夹具缺失（fixtures-private/）' }, () => {
   const m = readModel(FIXTURE_RES)
   m.atoms[0].name = 'ZN0001'
   const { model, warnings } = normalizeInsModel(m)
@@ -102,7 +105,7 @@ test('normalizeInsModel：标签超 4 字符被截断（SHELX: ATOM NAMES NOT AL
   assert.ok(warnings.some((w) => /ZN0001/.test(w)), '必须留下 warning（不静默改模型）')
 })
 
-test('normalizeInsModel：重名标签被改掉（SHELX: DUPLICATE ATOM … IN RESIDUE 0）', () => {
+test('normalizeInsModel：重名标签被改掉（SHELX: DUPLICATE ATOM … IN RESIDUE 0）', { skip: !hasPrivateFixtures() && '真实数据夹具缺失（fixtures-private/）' }, () => {
   const m = readModel(FIXTURE_RES)
   const dup = m.atoms[0].name
   m.atoms[1].name = dup
@@ -112,7 +115,7 @@ test('normalizeInsModel：重名标签被改掉（SHELX: DUPLICATE ATOM … IN R
   assert.ok(warnings.some((w) => /duplicates another atom/.test(w)))
 })
 
-test('normalizeInsModel：标签里的空格/下划线被去掉（会切错列）', () => {
+test('normalizeInsModel：标签里的空格/下划线被去掉（会切错列）', { skip: !hasPrivateFixtures() && '真实数据夹具缺失（fixtures-private/）' }, () => {
   const m = readModel(FIXTURE_RES)
   m.atoms[0].name = 'Z N_1'
   const { model } = normalizeInsModel(m)
@@ -120,7 +123,7 @@ test('normalizeInsModel：标签里的空格/下划线被去掉（会切错列�
   assert.ok(model.atoms[0].name.length <= 4)
 })
 
-test('normalizeInsModel：SFAC 缺元素时补上（否则类型列只能写 1 = 静默改成第一种元素）', () => {
+test('normalizeInsModel：SFAC 缺元素时补上（否则类型列只能写 1 = 静默改成第一种元素）', { skip: !hasPrivateFixtures() && '真实数据夹具缺失（fixtures-private/）' }, () => {
   const m = readModel(FIXTURE_RES)
   m.instructions.SFAC = ['C', 'H']
   const { model, warnings } = normalizeInsModel(m)
@@ -133,7 +136,7 @@ test('normalizeInsModel：SFAC 缺元素时补上（否则类型列只能写 1 =
   assert.equal(znLine.slice(4, 8).trim(), String(sfac.indexOf('Zn') + 1))
 })
 
-test('normalizeInsModel：UNIT 个数与 SFAC 对齐（SHELX 静默写 0 字节 .res 的根因）', () => {
+test('normalizeInsModel：UNIT 个数与 SFAC 对齐（SHELX 静默写 0 字节 .res 的根因）', { skip: !hasPrivateFixtures() && '真实数据夹具缺失（fixtures-private/）' }, () => {
   const m = readModel(FIXTURE_RES)
   m.instructions.SFAC = ['C', 'H', 'N', 'O', 'S', 'Zn', 'Cd'] // 7 个
   m.instructions.UNIT = ['11', '11', '11', '11', '11', '11'] // 6 个
@@ -142,7 +145,7 @@ test('normalizeInsModel：UNIT 个数与 SFAC 对齐（SHELX 静默写 0 字节 
   assert.ok(warnings.some((w) => /UNIT had 6 values/.test(w)))
 })
 
-test('generateIns：SFAC/UNIT 归一化后自己写的文件必须过 lint', () => {
+test('generateIns：SFAC/UNIT 归一化后自己写的文件必须过 lint', { skip: !hasPrivateFixtures() && '真实数据夹具缺失（fixtures-private/）' }, () => {
   const m = readModel(FIXTURE_RES)
   m.instructions.SFAC = ['C', 'H']
   const ins = generateIns(m)
@@ -150,19 +153,19 @@ test('generateIns：SFAC/UNIT 归一化后自己写的文件必须过 lint', () 
   assert.deepEqual(lint.fatal, [], `生成的 INS 不应有致命构造：${lint.fatal.map((f) => f.message).join('; ')}`)
 })
 
-test('generateIns：TITL 原文保留（旧实现写死 "TITL ..."，每次往返都丢标题）', () => {
+test('generateIns：TITL 原文保留（旧实现写死 "TITL ..."，每次往返都丢标题）', { skip: !hasPrivateFixtures() && '真实数据夹具缺失（fixtures-private/）' }, () => {
   const m = readModel(FIXTURE_RES)
   const ins = generateIns(m)
   assert.match(ins.split('\n')[0], /^TITL sample_pmmm/, `TITL 应保留原文，实际：${ins.split('\n')[0]}`)
 })
 
-test('generateIns：波长保留（旧实现丢 wavelength → CELL 1）', () => {
+test('generateIns：波长保留（旧实现丢 wavelength → CELL 1）', { skip: !hasPrivateFixtures() && '真实数据夹具缺失（fixtures-private/）' }, () => {
   const m = readModel(FIXTURE_RES)
   const ins = generateIns(m)
   assert.equal(ins.match(/^CELL (\S+)/m)![1], '0.71073')
 })
 
-test('applyDecisions：带过 wavelength / fvar（否则加氢会把 Cu 辐射改成 Mo、占位归 1）', () => {
+test('applyDecisions：带过 wavelength / fvar（否则加氢会把 Cu 辐射改成 Mo、占位归 1）', { skip: !hasPrivateFixtures() && '真实数据夹具缺失（fixtures-private/）' }, () => {
   const m = readModel(FIXTURE_RES)
   m.wavelength = 1.54184
   const { ins } = applyDecisions(m, [{ kind: 'setWeight', a: 0.1, b: 0 }])
@@ -170,7 +173,7 @@ test('applyDecisions：带过 wavelength / fvar（否则加氢会把 Cu 辐射�
   assert.match(ins, /^FVAR\s+0\.6319/m, 'FVAR 值必须原样带过去')
 })
 
-test('applyDecisions：长约束片段也会被折行（旧实现让 20 原子 SIMU 以 91 列落盘）', () => {
+test('applyDecisions：长约束片段也会被折行（旧实现让 20 原子 SIMU 以 91 列落盘）', { skip: !hasPrivateFixtures() && '真实数据夹具缺失（fixtures-private/）' }, () => {
   const m = readModel(FIXTURE_RES)
   const names = m.atoms.filter((a) => !a.isQpeak).map((a) => a.name)
   const dec: Decision[] = [{ kind: 'addRestraint', type: 'SIMU', atoms: names.slice(0, 15), value: 0.01, esd: 0.02, extra: 2 }]
@@ -238,9 +241,9 @@ test('lintIns：不误报——真实 SHELX 接受的大小写元素、MicroED �
   assert.deepEqual(lintIns(titled).fatal, [])
 })
 
-test('lintIns：真实 Olex2 导出文件零致命构造（不误伤生产文件）', () => {
-  for (const f of ['shelx-test/e2e/sample_pmmm.res', 'samples/cu-btb-chem47.res', 'shelx-test/cu-btb-chem47_final.ins']) {
-    const lint = lintIns(readFileSync(join(PKG_ROOT, f), 'utf-8'))
+test('lintIns：真实 Olex2 导出文件零致命构造（不误伤生产文件）', { skip: !hasPrivateFixtures() && '真实数据夹具缺失（fixtures-private/）' }, () => {
+  for (const f of ['e2e/sample_pmmm.res', 'cu-btb-chem47.res', 'cu-btb-chem47_final.ins']) {
+    const lint = lintIns(readFileSync(join(PRIVATE_FIXTURES, f), 'utf-8'))
     assert.deepEqual(lint.fatal, [], `${f}: ${lint.fatal.map((x) => x.message).join('; ')}`)
   }
 })
@@ -302,7 +305,7 @@ const FATAL_BANNERS = [
   /NO ATOMS FOR SFLS/,
 ]
 
-test('[real-shelxl] 往返：真实 .res → parseIns → generateIns → SHELXL 能精修', { skip: !HAS_SHELXL && 'shelxl binary not present' }, async () => {
+test('[real-shelxl] 往返：真实 .res → parseIns → generateIns → SHELXL 能精修', { skip: (!HAS_SHELXL && 'shelxl binary not present') || (!hasPrivateFixtures() && '真实数据夹具缺失') }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'ins-rt-'))
   const model = parseIns(await readFile(FIXTURE_RES, 'utf-8')).model
   await writeFile(join(dir, 'rt.ins'), generateIns(model))
@@ -318,7 +321,7 @@ test('[real-shelxl] 往返：真实 .res → parseIns → generateIns → SHELXL
   assert.match(lst, /wR2 =/, '.lst 应含精修指标')
 })
 
-test('[real-shelxl] 回归：归一化前的旧写法确实会被拒（证明这条测试真的在测东西）', { skip: !HAS_SHELXL && 'shelxl binary not present' }, async () => {
+test('[real-shelxl] 回归：归一化前的旧写法确实会被拒（证明这条测试真的在测东西）', { skip: (!HAS_SHELXL && 'shelxl binary not present') || (!hasPrivateFixtures() && '真实数据夹具缺失') }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'ins-neg-'))
   // 旧实现的特征：20 原子 SIMU 单行 91 列
   const names = Array.from({ length: 20 }, (_, i) => `C${String(i + 1).padStart(3, '0')}`)
@@ -334,7 +337,7 @@ test('[real-shelxl] 回归：归一化前的旧写法确实会被拒（证明这
   assert.match(lst, /LONGER THAN 80 CHARACTERS/)
 })
 
-test('[real-shelxl] 归一化：重名标签文件被修正后 SHELXL 能跑完', { skip: !HAS_SHELXL && 'shelxl binary not present' }, async () => {
+test('[real-shelxl] 归一化：重名标签文件被修正后 SHELXL 能跑完', { skip: (!HAS_SHELXL && 'shelxl binary not present') || (!hasPrivateFixtures() && '真实数据夹具缺失') }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'ins-dup-'))
   const model = parseIns(await readFile(FIXTURE_RES, 'utf-8')).model
   model.atoms[1].name = model.atoms[0].name // 制造 DUPLICATE ATOM
@@ -351,11 +354,11 @@ test('[real-shelxl] 归一化：重名标签文件被修正后 SHELXL 能跑完'
 // 六、[real-shelxl] ACTA × 最小二乘方式：真实收敛模型上的既有 bug
 // ---------------------------------------------------------------------------
 
-const MOF_RES = join(PKG_ROOT, 'samples', 'cu-btb-chem47.res')
-const MOF_HKL = join(PKG_ROOT, 'shelx-test', 'cu-btb-chem47_final.hkl')
-const MOF_FAB = join(PKG_ROOT, 'shelx-test', 'cu-btb-chem47_final.fab')
+const MOF_RES = join(PKG_ROOT, 'fixtures-private', 'cu-btb-chem47.res')
+const MOF_HKL = join(PKG_ROOT, 'fixtures-private', 'cu-btb-chem47_final.hkl')
+const MOF_FAB = join(PKG_ROOT, 'fixtures-private', 'cu-btb-chem47_final.fab')
 
-test('[real-shelxl] CGLS + ACTA 会被 SHELXL 拒收，而 L.S. + ACTA 正常（runcore 据此选写法）', { skip: !HAS_SHELXL && 'shelxl binary not present' }, async () => {
+test('[real-shelxl] CGLS + ACTA 会被 SHELXL 拒收，而 L.S. + ACTA 正常（runcore 据此选写法）', { skip: (!HAS_SHELXL && 'shelxl binary not present') || (!hasPrivateFixtures() && '真实数据夹具缺失') }, async () => {
   // 用真实收敛模型（自带 ACTA + ABIN → 需要 .fab）分别试两种写法
   const src = await readFile(MOF_RES, 'utf-8')
   const strip = (t: string) => t.split('\n').filter((l) => !/^\s*(L\.S\.|CGLS)/i.test(l))

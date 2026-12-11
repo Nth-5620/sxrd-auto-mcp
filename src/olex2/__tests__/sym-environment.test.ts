@@ -1,13 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { analyzeFocus, renderFocusSummary, focusCoordinateList, mergeDisorderSites } from '../sym-environment.ts'
 
-const CUBTB = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'samples', 'cu-btb-chem47.res'), 'utf-8')
+const CUBTB_PATH = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'fixtures-private', 'cu-btb-chem47.res')
+// 真实数据夹具不随源码公开；缺失时 CUBTB 为空串，依赖它的测试跳过
+const HAS_CUBTB = existsSync(CUBTB_PATH)
+const SKIP = { skip: !HAS_CUBTB && '真实数据夹具缺失（fixtures-private/）' }
+const CUBTB = HAS_CUBTB ? readFileSync(CUBTB_PATH, 'utf-8') : ''
 
-test('mergeDisorderSites：合并几乎重合的 PART 拆分位点', () => {
+test('mergeDisorderSites：合并几乎重合的 PART 拆分位点', SKIP, () => {
   const atoms = [
     { name: 'CU1A', element: 'Cu', x: 0.5, y: 0.3667, z: 0.5, part: 1, sof: 0.125 },
     { name: 'CU1B', element: 'Cu', x: 0.5, y: 0.3663, z: 0.5, part: 2, sof: 0.125 },
@@ -22,7 +26,7 @@ test('mergeDisorderSites：合并几乎重合的 PART 拆分位点', () => {
   assert.equal(cuCount, 2, '两个 Cu 位点（对应两对拆分）')
 })
 
-test('analyzeFocus：Cu-BTB CU1A 焦点 = Cu2 桨轮轴（单一金属键 2.65Å，无幻键）', () => {
+test('analyzeFocus：Cu-BTB CU1A 焦点 = Cu2 桨轮轴（单一金属键 2.65Å，无幻键）', SKIP, () => {
   const env = analyzeFocus(CUBTB, 'CU1A')
   assert.equal(env.element, 'Cu')
   // 金属成键：无序归并后只剩一个真正的 Cu 伙伴（Cu2A），无拆分位点（0.009Å 幻键）
@@ -33,14 +37,14 @@ test('analyzeFocus：Cu-BTB CU1A 焦点 = Cu2 桨轮轴（单一金属键 2.65Å
   assert.ok(env.metalBonds.every((m) => m.dist > 0.4), '金属键不应含拆分伪键')
 })
 
-test('analyzeFocus：Cu-BTB CU2A 焦点对称（Cu2 轴）', () => {
+test('analyzeFocus：Cu-BTB CU2A 焦点对称（Cu2 轴）', SKIP, () => {
   const env = analyzeFocus(CUBTB, 'CU2A')
   assert.equal(env.element, 'Cu')
   assert.equal(env.metalBonds.length, 1)
   assert.ok(env.metalBonds[0].dist > 2.5 && env.metalBonds[0].dist < 3.0)
 })
 
-test('analyzeFocus：配位球含真实金属配体（O/N），剔除骨架 C/H 噪声', () => {
+test('analyzeFocus：配位球含真实金属配体（O/N），剔除骨架 C/H 噪声', SKIP, () => {
   const env = analyzeFocus(CUBTB, 'CU1A')
   // 配位近邻应为真实配体（O/N），不含 2.8Å+ 的骨架 C/H 次要接触（coordCutoff 收紧）
   const near = env.neighbors.filter((n) => n.dist < 2.6)
@@ -50,14 +54,14 @@ test('analyzeFocus：配位球含真实金属配体（O/N），剔除骨架 C/H 
   }
 })
 
-test('renderFocusSummary：输出可读文本摘要', () => {
+test('renderFocusSummary：输出可读文本摘要', SKIP, () => {
   const env = analyzeFocus(CUBTB, 'CU1A')
   const s = renderFocusSummary(env)
   assert.ok(s.includes('Focus CU1A'), '摘要应含焦点名')
   assert.ok(s.includes('Metal bonds'), '应有金属成键段')
 })
 
-test('analyzeFocus：clusterSphere 分级（第一配位球 vs 簇/骨架球）', () => {
+test('analyzeFocus：clusterSphere 分级（第一配位球 vs 簇/骨架球）', SKIP, () => {
   const env = analyzeFocus(CUBTB, 'CU1A')
   // 默认 clusterRadius（金属 3.5Å）应包含更多原子（含对称等效配体/金属伙伴/Q 峰），
   // 而非只含第一配位球（CN=2）。
@@ -69,7 +73,7 @@ test('analyzeFocus：clusterSphere 分级（第一配位球 vs 簇/骨架球）'
   assert.equal(env.clusterRadius, 3.5)
 })
 
-test('analyzeFocus：可调 clusterRadius（放大看完整桨轮）', () => {
+test('analyzeFocus：可调 clusterRadius（放大看完整桨轮）', SKIP, () => {
   const small = analyzeFocus(CUBTB, 'CU1A', { clusterRadius: 2.6 })
   const large = analyzeFocus(CUBTB, 'CU1A', { clusterRadius: 3.5 })
   // 更大半径应覆盖更多原子（或至少不少）
@@ -78,7 +82,7 @@ test('analyzeFocus：可调 clusterRadius（放大看完整桨轮）', () => {
   assert.equal(large.cn, small.cn, '第一配位球 CN 不应随 clusterRadius 改变')
 })
 
-test('analyzeFocus：非金属焦点默认簇球较小、不含配位多面体评估', () => {
+test('analyzeFocus：非金属焦点默认簇球较小、不含配位多面体评估', SKIP, () => {
   const env = analyzeFocus(CUBTB, 'C006')  // 非金属 C
   // 非金属默认 clusterRadius=3.2
   assert.equal(env.clusterRadius, 3.2)
@@ -86,7 +90,7 @@ test('analyzeFocus：非金属焦点默认簇球较小、不含配位多面体�
   assert.ok(!env.neighbors.some((n) => n.element === 'Cu'), '非金属配位球不应含 Cu')
 })
 
-test('analyzeFocus：FocusNeighbor 带 PBC 最近镜像直角坐标（cart）且与 dist 自洽', () => {
+test('analyzeFocus：FocusNeighbor 带 PBC 最近镜像直角坐标（cart）且与 dist 自洽', SKIP, () => {
   const env = analyzeFocus(CUBTB, 'CU1A')
   const coordOf = (id: string) => env.neighbors.find((n) => n.id === id) ?? env.clusterSphere.find((n) => n.id === id)
   // 每个焦点邻居都有 cart（PBC 最近镜像）
@@ -98,7 +102,7 @@ test('analyzeFocus：FocusNeighbor 带 PBC 最近镜像直角坐标（cart）且
   assert.ok(Math.abs(d - cu2.dist) < 0.01, `cart 复算距离 ${d.toFixed(3)} 应与 dist=${cu2.dist.toFixed(3)} 一致`)
 })
 
-test('focusCoordinateList：汇总所涉原子/Q峰坐标（含焦点自身、按距离升序、按镜像去重）', () => {
+test('focusCoordinateList：汇总所涉原子/Q峰坐标（含焦点自身、按距离升序、按镜像去重）', SKIP, () => {
   const env = analyzeFocus(CUBTB, 'CU1A')
   const rows = focusCoordinateList(env)
   // 含焦点自身（dist=0）
@@ -115,7 +119,7 @@ test('focusCoordinateList：汇总所涉原子/Q峰坐标（含焦点自身、�
   assert.ok(rows.every((r, i) => i === 0 || r.dist >= rows[i - 1].dist), '坐标列表应按距离升序')
 })
 
-test('renderFocusSummary：默认含坐标数组段（含 frac/cart/dist），可关闭', () => {
+test('renderFocusSummary：默认含坐标数组段（含 frac/cart/dist），可关闭', SKIP, () => {
   const env = analyzeFocus(CUBTB, 'CU1A')
   const s = renderFocusSummary(env)
   assert.ok(s.includes('Coordinates (Å, PBC-nearest image'), '摘要应含坐标数组段')

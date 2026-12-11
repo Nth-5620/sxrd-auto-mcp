@@ -2,11 +2,15 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { structureFocus, structureExtend } from '../structure.ts'
 import { recognizeRingFragment, extendBonded } from '../extend.ts'
-import { readFileSync } from 'node:fs'
+import { readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const CUBTB = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'samples', 'cu-btb-chem47.res'), 'utf-8')
+const CUBTB_PATH = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'fixtures-private', 'cu-btb-chem47.res')
+// 真实数据夹具不随源码公开；缺失时 CUBTB 为空串，依赖它的测试跳过
+const HAS_CUBTB = existsSync(CUBTB_PATH)
+const SKIP = { skip: !HAS_CUBTB && '真实数据夹具缺失（fixtures-private/）' }
+const CUBTB = HAS_CUBTB ? readFileSync(CUBTB_PATH, 'utf-8') : ''
 
 /** 构建正六边形环（指定元素序列），返回 res 文本。 */
 function ringRes(centerC: [number, number, number], elements: string[], R = 1.39): string {
@@ -56,7 +60,7 @@ test('recognizeRingFragment：纯苯环（6元全碳）仍为 benzene-ring', () 
 // externalBonds（4.2 连接位点精确计数）
 // ---------------------------------------------------------------------------
 
-test('structureExtend：金属焦点 all 模式 externalBonds>0（对外连接，桥连）', () => {
+test('structureExtend：金属焦点 all 模式 externalBonds>0（对外连接，桥连）', SKIP, () => {
   const ex = structureExtend(CUBTB, 'CU1A', { bondKind: 'all' })
   // all 模式 Cu 会连出金属伙伴/配体 → 应有对外连接（桥连构筑块），externalBonds ≥1
   assert.ok(ex.fragment.externalBonds >= 1, `externalBonds 应 ≥1，实际 ${ex.fragment.externalBonds}`)

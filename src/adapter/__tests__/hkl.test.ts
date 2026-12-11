@@ -3,15 +3,19 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseHkl, hklHealthCheck } from '../hkl.ts'
 
-const SAMPLES = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', '..', 'samples')
+const FIXTURES = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', '..', 'fixtures-private')
 
-test('parseHkl: 真实 HNO3_auto.hkl 解析出大量反射且尾部元数据被过滤', () => {
-  const text = readFileSync(join(SAMPLES, 'HNO3_auto.hkl'), 'utf-8')
+// 真实衍射数据夹具不随源码公开（见 src/olex2/__tests__/fixtures.ts）；缺失时跳过。
+const HNO3_HKL = join(FIXTURES, 'HNO3_auto.hkl')
+const HAS_HNO3 = existsSync(HNO3_HKL)
+
+test('parseHkl: 真实 HNO3_auto.hkl 解析出大量反射且尾部元数据被过滤', { skip: !HAS_HNO3 && '真实数据夹具缺失（fixtures-private/）' }, () => {
+  const text = readFileSync(HNO3_HKL, 'utf-8')
   const refs = parseHkl(text)
   assert.ok(refs.length > 10000, `应解析出>10000条反射，实际 ${refs.length}`)
   // 全部应为整数 hkl（元数据行被过滤）

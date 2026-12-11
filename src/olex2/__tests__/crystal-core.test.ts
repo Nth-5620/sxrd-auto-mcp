@@ -8,17 +8,18 @@ import { parseIns, parseRes, generateIns } from '../ins.ts'
 import { applyDecisions } from '../insgen.ts'
 import { buildLattice, fracToCart, nearestNeighbors, cellVolume, isSpecialPosition } from '../geometry.ts'
 import { OLEX2_MENU, getMenu, compileMenuSelection } from '../menu.ts'
+import { readFixture, hasFixture } from './fixtures.ts'
 
-// 测试文件在 src/olex2/__tests__/，项目根向上 3 层
-const __dirname = dirname(fileURLToPath(import.meta.url))
-const ROOT = join(__dirname, '..', '..', '..')
-const SAMPLE = join(ROOT, 'samples', 'cu-btb-chem47.res')
-
+// 真实衍射数据夹具不随源码公开（见 fixtures.ts）。缺失时下列测试自动跳过，
+// 而不是让全新 clone 的 `npm test` 变红。
+const SAMPLE_REL = 'cu-btb-chem47.res'          // 旧路径 samples/cu-btb-chem47.res
+const PMMM_REL = 'e2e/sample_pmmm.res'          // 旧路径 shelx-test/e2e/sample_pmmm.res
+const HAS_SAMPLE = hasFixture(SAMPLE_REL)
 // 用真实 MOF 结构（含 PART 无序 / AFIX 加氢 / = 续行 / 各向异性椭球）
-const sampleText = readFileSync(SAMPLE, 'utf-8')
+const MOF = readFixture(SAMPLE_REL) ?? ''       // 缺失时为空串；依赖它的测试会跳过
 
-test('解析真实 Cu-BTB MOF 结构', () => {
-  const { model, warnings } = parseRes(sampleText)
+test('解析真实 Cu-BTB MOF 结构', { skip: !HAS_SAMPLE && '真实数据夹具缺失（fixtures-private/）' }, () => {
+  const { model, warnings } = parseRes(MOF)
   assert.ok(model.cell, '应有晶胞')
   assert.equal(model.cell!.a, 26.744)
   assert.equal(model.spaceGroup, 'LATT 2')
@@ -26,24 +27,24 @@ test('解析真实 Cu-BTB MOF 结构', () => {
   assert.equal(warnings.length, 0)
 })
 
-test('识别无序 PART 分组', () => {
-  const { model } = parseRes(sampleText)
+test('识别无序 PART 分组', { skip: !HAS_SAMPLE && '真实数据夹具缺失（fixtures-private/）' }, () => {
+  const { model } = parseRes(MOF)
   const cu = model.atoms.filter((a) => a.element === 'Cu')
   assert.equal(cu.length, 4, 'Cu 应有 4 个（两对无序）')
   assert.equal(cu[0].part, 1)
   assert.equal(cu[1].part, 2)
 })
 
-test('识别加氢 AFIX 组', () => {
-  const { model } = parseRes(sampleText)
+test('识别加氢 AFIX 组', { skip: !HAS_SAMPLE && '真实数据夹具缺失（fixtures-private/）' }, () => {
+  const { model } = parseRes(MOF)
   const h = model.atoms.filter((a) => a.element === 'H')
   assert.ok(h.length > 10, `H 应 >10，实际 ${h.length}`)
   assert.ok(model.afixGroups.some((g) => g.type === 43), '应有芳香氢 AFIX 43')
   assert.ok(model.afixGroups.some((g) => g.type === 93), '应有甲基氢 AFIX 93')
 })
 
-test('解析 Q 峰列表', () => {
-  const { model } = parseRes(sampleText)
+test('解析 Q 峰列表', { skip: !HAS_SAMPLE && '真实数据夹具缺失（fixtures-private/）' }, () => {
+  const { model } = parseRes(MOF)
   const q = model.atoms.filter((a) => a.isQpeak)
   assert.ok(q.length >= 10, `Q 峰应 >=10，实际 ${q.length}`)
   // Q1 峰高应为 0.87
@@ -52,14 +53,14 @@ test('解析 Q 峰列表', () => {
   assert.ok(Math.abs((q1!.height) - 0.87) < 0.01, `Q1 峰高应为 0.87，实际 ${q1!.height}`)
 })
 
-test('各向异性椭球解析', () => {
-  const { model } = parseRes(sampleText)
+test('各向异性椭球解析', { skip: !HAS_SAMPLE && '真实数据夹具缺失（fixtures-private/）' }, () => {
+  const { model } = parseRes(MOF)
   const aniso = model.atoms.filter((a) => a.uAniso !== null)
   assert.ok(aniso.length > 5, `各向异性原子应 >5，实际 ${aniso.length}`)
 })
 
-test('晶胞体积与晶格矩阵', () => {
-  const { model } = parseRes(sampleText)
+test('晶胞体积与晶格矩阵', { skip: !HAS_SAMPLE && '真实数据夹具缺失（fixtures-private/）' }, () => {
+  const { model } = parseRes(MOF)
   const cell = model.cell!
   const vol = cellVolume(cell)
   assert.ok(vol > 5000 && vol < 25000, `立方体心晶胞体积应合理，实际 ${vol}`)
@@ -69,8 +70,8 @@ test('晶胞体积与晶格矩阵', () => {
   assert.ok(Math.abs(lat.matrix[0][0] - cell.a) < 1e-6)
 })
 
-test('几何感知：Cu 最近邻（含 PBC）', () => {
-  const { model } = parseRes(sampleText)
+test('几何感知：Cu 最近邻（含 PBC）', { skip: !HAS_SAMPLE && '真实数据夹具缺失（fixtures-private/）' }, () => {
+  const { model } = parseRes(MOF)
   const atoms = model.atoms.map((a) => ({ name: a.name, element: a.element, x: a.x, y: a.y, z: a.z }))
   const cu = atoms.find((a) => a.element === 'Cu')!
   const nb = nearestNeighbors(cu, atoms, model.cell!, { maxCount: 8, cutoff: 2.6 })
@@ -100,8 +101,8 @@ test('菜单状态机：reap 需强制文件参数', () => {
   assert.match(sel.command, /reap x\.res -check_loaded=false/)
 })
 
-test('生成 INS：往返原子数一致 + ≤80 列', () => {
-  const { model } = parseIns(sampleText)
+test('生成 INS：往返原子数一致 + ≤80 列', { skip: !HAS_SAMPLE && '真实数据夹具缺失' }, () => {
+  const { model } = parseIns(MOF)
   const ins = generateIns(model)
   assert.ok(ins.length > 0)
   for (const line of ins.split('\n')) {
@@ -111,10 +112,11 @@ test('生成 INS：往返原子数一致 + ≤80 列', () => {
   assert.equal(model2.atoms.length, model.atoms.length, '生成再解析原子数应一致')
 })
 
-test('decodeSof：OLEX2 +10 编码（特定位占率）解码正确', () => {
+test('decodeSof：OLEX2 +10 编码（特定位占率）解码正确', { skip: !hasFixture(PMMM_REL) && '真实数据夹具缺失' }, () => {
   // 真实 .res（Pmmm，含特定位）：11.0→1.0（普通位）、10.5→0.5、10.25→0.25、10.125→0.125
-  const fixturePath = join(ROOT, 'shelx-test', 'e2e', 'sample_pmmm.res')
-  const { model } = parseIns(readFileSync(fixturePath, 'utf-8'))
+  const pm = readFixture(PMMM_REL)
+  if (!pm) return // 夹具缺失：跳过
+  const { model } = parseIns(pm)
   const get = (name: string) => model.atoms.find((a) => a.name === name)?.sof
   assert.equal(get('ZN01'), 0.125, 'Zn 特定位（0.5,1,1）占率应为 0.125')
   assert.equal(get('S002'), 0.25, 'S 特定位占率应为 0.25')
@@ -122,16 +124,16 @@ test('decodeSof：OLEX2 +10 编码（特定位占率）解码正确', () => {
   assert.equal(get('C009'), 1, 'C 普通位占率应为 1.0（11.0 解码）')
 })
 
-test('decodeSof：Cu-BTB 的 Cu（Im-3 特定位 + PART 无序）占率解码不改变原子数', () => {
-  const { model } = parseIns(sampleText)
+test('decodeSof：Cu-BTB 的 Cu（Im-3 特定位 + PART 无序）占率解码不改变原子数', { skip: !HAS_SAMPLE && '真实数据夹具缺失' }, () => {
+  const { model } = parseIns(MOF)
   const cu = model.atoms.filter((a) => a.name.startsWith('CU'))
   assert.equal(cu.length, 4, 'Cu 应有 4 个')
   // Cu 特定位占率 0.125 已解码（不受 PART 影响，PART 用 0.5 覆盖逻辑在别处）
   assert.ok(cu.every((a) => a.sof <= 1), 'Cu 解码后占率应 ≤1（不再被 +10 放大）')
 })
 
-test('格栅约束：决策对象 → 合法 INS 片段', () => {
-  const { model } = parseIns(sampleText)
+test('格栅约束：决策对象 → 合法 INS 片段', { skip: !HAS_SAMPLE && '真实数据夹具缺失（fixtures-private/）' }, () => {
+  const { model } = parseIns(MOF)
   const { ins } = applyDecisions(model, [
     { kind: 'addH', to: 'C006', afix: 43 },
     { kind: 'addRestraint', type: 'DFIX', atoms: ['C01', 'C02'], value: 1.52 },
@@ -142,6 +144,6 @@ test('格栅约束：决策对象 → 合法 INS 片段', () => {
 })
 
 test('格栅约束：非法 AFIX 被拒绝（编译器不猜）', () => {
-  const { model } = parseIns(sampleText)
+  const { model } = parseIns(MOF)
   assert.throws(() => applyDecisions(model, [{ kind: 'setAfix', atom: 'C006', afix: 99 as never }]), /invalid AFIX '99'/)
 })

@@ -1,11 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { extendBonded, recognizeRingFragment, renderExtendSummary } from '../extend.ts'
 
-const CUBTB = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'samples', 'cu-btb-chem47.res'), 'utf-8')
+const CUBTB_PATH = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'fixtures-private', 'cu-btb-chem47.res')
+// 真实数据夹具不随源码公开；缺失时 CUBTB 为空串，依赖它的测试跳过
+const HAS_CUBTB = existsSync(CUBTB_PATH)
+const SKIP = { skip: !HAS_CUBTB && '真实数据夹具缺失（fixtures-private/）' }
+const CUBTB = HAS_CUBTB ? readFileSync(CUBTB_PATH, 'utf-8') : ''
 
 /**
  * 构造一个理想苯环（6 个 C，正六边形，边长 ~1.39Å）挂在 Zn 焦点上。
@@ -38,7 +42,7 @@ END
 `
 }
 
-test('extendBonded：苯环焦点 C 沿键还原完整 6 元环，成环即停', () => {
+test('extendBonded：苯环焦点 C 沿键还原完整 6 元环，成环即停', SKIP, () => {
   const res = benzeneRes()
   const frag = extendBonded(res, 'C1')
   // 焦点 C1 经 5 个 C-C 键可绕回 C1 成环；BFS depth 6 足够收回全部 6 个 C
@@ -51,7 +55,7 @@ test('extendBonded：苯环焦点 C 沿键还原完整 6 元环，成环即停',
   assert.equal(ring!.atomIds.length, 6)
 })
 
-test('extendBonded：苯环 C1-C4 键长 ~1.39Å（芳香键标记）', () => {
+test('extendBonded：苯环 C1-C4 键长 ~1.39Å（芳香键标记）', SKIP, () => {
   const res = benzeneRes()
   const frag = extendBonded(res, 'C1')
   const cc = frag.bonds.filter((b) => b.aromatic)
@@ -76,7 +80,7 @@ test('recognizeRingFragment：苯环识别为 benzene-ring，CSoM(C6)≈0 + 平�
   assert.ok(rec.aromaticConfidence > 0.5, `芳香置信度应 >0.5，实际 ${rec.aromaticConfidence}`)
 })
 
-test('extendBonded：maxDepth=1 只取第一配位球（真键近邻）', () => {
+test('extendBonded：maxDepth=1 只取第一配位球（真键近邻）', SKIP, () => {
   const res = benzeneRes()
   const shallow = extendBonded(res, 'C1', { maxDepth: 1 })
   // depth=1：只含 C1 + 它的键邻居（两个相邻 C）
@@ -84,7 +88,7 @@ test('extendBonded：maxDepth=1 只取第一配位球（真键近邻）', () => 
   assert.ok(shallow.truncated, 'depth=1 边界应有未展开邻居 → truncated')
 })
 
-test('extendBonded：covalent 默认模式不跨金属（金属焦点只含自身+主族配体），含主族配体', () => {
+test('extendBonded：covalent 默认模式不跨金属（金属焦点只含自身+主族配体），含主族配体', SKIP, () => {
   // covalent 默认只沿主族共价骨架连通 → Cu 的桨轮轴(纯 Cu-Cu)不连通，
   // 但焦点 Cu 仍会通过"主族-主族"约束找到其挂载的配体骨架。实际上 Cu-O 键因 O 属主族、
   // Cu 非主族而不连通（traversable=false），故焦点 Cu 自身通常独立。
@@ -97,7 +101,7 @@ test('extendBonded：covalent 默认模式不跨金属（金属焦点只含自�
   assert.equal(rec.kind, 'coordination-cluster')
 })
 
-test('extendBonded：all 模式沿所有键（含金属-配体），还原金属配位簇', () => {
+test('extendBonded：all 模式沿所有键（含金属-配体），还原金属配位簇', SKIP, () => {
   const frag = extendBonded(CUBTB, 'CU1A', { bondKind: 'all' })
   // all 模式：焦点 Cu 应经 Cu-O/Cu-Cu 键连通金属伙伴（桨轮轴）
   const cuPartners = frag.atoms.filter((a) => a.element === 'Cu')
@@ -116,7 +120,7 @@ test('renderExtendSummary：输出含片段信息的可读文本', () => {
   assert.ok(s.includes('C6'), '应含 CSoM(C6) 度量')
 })
 
-test('extendBonded：非焦点原子不存在抛错', () => {
+test('extendBonded：非焦点原子不存在抛错', SKIP, () => {
   const res = benzeneRes()
   assert.throws(() => extendBonded(res, 'NOT_THERE'), /not found/)
 })
@@ -137,7 +141,7 @@ test('extendBonded 对比 clusterSphere：苯环对位 C（C4）仅靠半径球�
 // 审核报告 §3.5 回归：焦点为 Q 峰时不再崩溃（此前 nodes.get(id)! 取 undefined → TypeError）
 // ---------------------------------------------------------------------------
 
-test('extendBonded：Q 峰焦点抛带指引的软错误而非 TypeError', () => {
+test('extendBonded：Q 峰焦点抛带指引的软错误而非 TypeError', SKIP, () => {
   const res = `CELL 1.0 12 12 12 90 90 90
 LATT 1
 SFAC C O
