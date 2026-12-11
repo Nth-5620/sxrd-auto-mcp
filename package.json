@@ -16,7 +16,10 @@
     "README.md",
     "CHANGELOG.md",
     "LICENSE",
-    "agent-skills"
+    "agent-skills",
+    "DEPLOY.md",
+    "llms.txt",
+    "CONTRIBUTING.md"
   ],
   "scripts": {
     "build": "tsdown",

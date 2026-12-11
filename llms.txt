@@ -1,0 +1,52 @@
+# SxrdAuto-MCP
+
+> 让 LLM agent 真正解单晶结构的 MCP server（stdio）。agent 通过披露式菜单驱动真实的
+> SHELXT / SHELXL 完成求解与精修，并由服务端派生结构语义（环构象、配位对称性、异常键长、
+> 金属簇识别），模型不必自己计算三维化学。
+
+## 部署（执行部署的 agent 从这里开始）
+
+- [DEPLOY.md](https://raw.githubusercontent.com/Nth-5620/sxrd-auto-mcp/main/DEPLOY.md): 可执行 runbook。
+  9 步，每步带验证命令与失败处理。含各客户端配置写法、skills 安装、"不要替用户做的四件事"。
+  要点：Node >= 22.7；`npm install && npm run build`；`node dist/server.js --doctor` 自检；
+  MCP 配置里**不要写 `--workspace`**；`node dist/server.js --install-skills` 装技能。
+- [README.md](https://raw.githubusercontent.com/Nth-5620/sxrd-auto-mcp/main/README.md): 功能与特点、启动参数、已知限制。
+- SHELX 二进制需用户本人去 https://shelx.uni-goettingen.de/ 注册获取，**不可代为下载**
+  （许可不允许第三方分发）。
+
+## 运行期文档（部署后用 crystal_docs 读取）
+
+- [docs/wiki/00_index.md](https://raw.githubusercontent.com/Nth-5620/sxrd-auto-mcp/main/docs/wiki/00_index.md): 参考手册索引。全部 option / 参数 / 返回字段 / 解读规则。
+  重点：03_pipeline（含 ins_build 的六条硬约定）、04_structure_analysis（结构语义）、05_data_ins_ledger。
+- [skills/00_index.md](https://raw.githubusercontent.com/Nth-5620/sxrd-auto-mcp/main/skills/00_index.md): 按情境触发的操作 playbook。
+- [examples/hno3-solve-walkthrough.md](https://raw.githubusercontent.com/Nth-5620/sxrd-auto-mcp/main/examples/hno3-solve-walkthrough.md): 真实数据完整走读。
+
+## 随包 Agent Skill
+
+- [agent-skills/sxrd-single-crystal/SKILL.md](https://raw.githubusercontent.com/Nth-5620/sxrd-auto-mcp/main/agent-skills/sxrd-single-crystal/SKILL.md):
+  "何时用、按什么顺序用"的判断力。安装后 harness 在遇到解单晶任务时会自动呈现给模型。
+  内容：引导式提问清单、INS 六条硬约定（HKLF 4 是 F²/σ(F²)、CELL/LATT 符号、SYMM 只写正当操作…）、
+  禁止从文件名推化学、禁止越权手写模型文件。
+
+## 工具（7 个，前缀 crystal_*）
+
+- `crystal_menu`: 唯一流水线入口（show / select / perceive / log）。披露式菜单，逐层展开。
+- `crystal_health`: 环境自检 + 缺件修复引导。
+- `crystal_config`: 读写工作区配置，运行期生效。
+- `crystal_workspace`: 工作区维护（status / refresh_readme / backup / finalize / import_data）。
+- `crystal_docs`: 读 ABOVE 三份运行期文档。
+- `crystal_gui`: 可选人类观看窗口（纯只读旁路）。
+- `crystal_debug`: 可选 debug 模式（默认关）。
+
+## 核心流水线
+
+    常规：      prep → solve (solve_xt|solve_xs) → refine (refine_n) → collect → analysis → report
+    只有 hkl：  ins_build {spaceGroup, cell, formula, Z} → prep → solve → refine_n → add_h → report
+
+## 已知限制
+
+- SHELX 需自备，缺件时自检给引导而非静默失败。
+- 在线 CheckCIF 走明文 HTTP 会外发未发表结构；默认离线（CRYSTAL_OFFLINE=1）。
+- 本机 SHELXL 不写 ACTA CIF，故 checkcif 端到端受限。
+- SQUEEZE 数值为粗线索，不可作发表依据。
+- 全局环枚举是几何启发式（低置信度会标出）；结论应走 structure_focus/structure_extend + 标注账本。
