@@ -59,7 +59,7 @@ SHELXT / SHELXL** 完成求解与精修，并且能**读懂**解出来的三维�
 |---|---|
 | 四级语义树 | Atom → Bond → Fragment → Complex，附 `anomalies`（键长 vs 理想值）与 `focusHints` |
 | 环构象 | Cremer–Pople 折叠坐标 → chair / boat / planar… |
-| 配位对称性 | CSoM（连续对称度量）：配位多面体偏离理想点群多远 |
+| 配位对称性 | CSoM（连续对称度量）：配位多面体偏离理想点群多远。方法见 [Nielsen & Sørensen, *Nat. Commun.* **16**, 11122 (2025)](https://doi.org/10.1038/s41467-025-66054-7) |
 | 化学模板 | 14 个模板（Zr6 / Ce12 / Zr8 / CdZn 金属簇、杂环、稠环）的 CShM 匹配 |
 | 周期性 | HM 空间群、对称操作、每胞成分、不对称单元、Z′ 估计 |
 | 片段还原 | 从任一原子沿键跨晶胞还原完整化学片段（芳环、取代基） |
@@ -220,9 +220,23 @@ MCP 协议层面的已知偏差（错误语义、隐式状态等）见
 
 ## 致谢与许可
 
-本项目的领域核心（结构语义化层与 SHELX 适配器）来自 **crystal-mcp v0.4.0**：四级语义树、
-Cremer–Pople 折叠分析、CSoM 配位对称度量、化学模板库均为其成果。本仓库在其上补充了
-面向零基础用户的入口层、INS 写入保真与独立测试台。
+### 方法学引用
+
+**CSoM 配位对称度量**（`geometry_coordination`、`structure_summary` 的 `complexes[].coordination`）
+依据以下论文实现：
+
+> Nielsen, V. R. M. & Sørensen, T. J. **Determining molecular structure, coordination geometry,
+> and molecular symmetry using a continuous symmetry operation measure software.**
+> *Nature Communications* **16**, 11122 (2025).
+> <https://doi.org/10.1038/s41467-025-66054-7>
+
+论文比较了 CSM / CShM / CSoM 三种连续对称度量，指出 CSoM 不受另两种方法的限制。本项目的实现
+按论文 Eq. 3（原子置换下的最近邻匹配）与 Eq. 4（对点群非恒等操作取平均）编写，
+并实现了论文强调的**最佳主轴搜索**——绕主对称轴的方向需最优化的那一步。
+
+若你在研究中使用本项目的配位对称性分析，请一并引用上述文献。
+
+### 其他
 
 - 本项目：MIT（见 [LICENSE](LICENSE)）
 - OLEX2 派生部分遵循其 BSD 许可

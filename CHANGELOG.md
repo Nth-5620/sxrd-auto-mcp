@@ -10,14 +10,14 @@
 ### Changed（文档按读者拆分）
 
 README 原先混装三类读者：功能、部署、以及"工具名为什么保留 `crystal_*`""README 双区标记
-不得改名""由 crystal-mcp v0.4.0 分叉"这类维护者约定。对外读者看到内部笔记，而来部署的 agent
+不得改名""从 crystal-mcp v0.4.0 改名而来"这类维护者约定。对外读者看到内部笔记，而来部署的 agent
 又缺少可执行步骤。现拆为：
 
 - `README.md`（552 → 221 行）：问题、功能、用法、已知限制。首屏点明需自备 SHELX。
 - `DEPLOY.md`：给执行部署的 agent 的 9 步 runbook，每步带验证命令与失败处理；
   含四类 harness 的配置位置、skills 安装、SHELX 不可代为下载、常见故障表。
 - `CONTRIBUTING.md`：原维护者章节迁入并重编号（拓扑 / 命名规范 / 版本管理 /
-  开发工作流 / 与上游关系）。
+  开发工作流 / 项目沿革）。
 - `llms.txt`：给 agent 的精简索引。
 
 三者均加入 `package.json` 的 `files`，npx 安装的用户也能读到部署指南。
@@ -72,7 +72,7 @@ README 原先混装三类读者：功能、部署、以及"工具名为什么保
 
 ## [0.5.0] - 2026-12-11
 
-从 `crystal-mcp` v0.4.0 分叉，建立独立开发线。
+项目更名为 `SxrdAuto-MCP`（原 `crystal-mcp` 0.4.0）。同一条代码历史线，领域核心未重写。
 
 ### Changed
 
@@ -96,7 +96,7 @@ README 原先混装三类读者：功能、部署、以及"工具名为什么保
   （13 项 P0/P1/P2，含实测证据与落地顺序）。
 - `README.md` 重写：版本管理、命名规范、文件拓扑、发布检查清单。
 - `CHANGELOG.md`、`LICENSE`。
-- `docs/archive/README-crystal-mcp-v0.4.0.md`：上游 README 存档。
+- `docs/archive/README-crystal-mcp-v0.4.0.md`：0.4.0 时期的 README 存档。
 
 ### Preserved（刻意不改，保证兼容）
 

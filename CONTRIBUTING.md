@@ -9,7 +9,7 @@
 - [2. 命名规范](#2-命名规范)
 - [3. 版本管理](#3-版本管理)
 - [4. 开发工作流](#4-开发工作流)
-- [5. 与上游 crystal-mcp 的关系](#5-与上游-crystal-mcp-的关系)
+- [5. 项目沿革与重命名](#5-项目沿革与重命名)
 
 ---
 
@@ -294,24 +294,28 @@ error    → 失败（★ 应同时置 isError: true，见 P0-1）
 
 ---
 
-## 5. 与上游 crystal-mcp 的关系
+## 5. 项目沿革与重命名
 
-| | crystal-mcp | SxrdAuto-MCP（本仓库） |
+| | 旧名 `crystal-mcp` 0.4.0 | 现名 `SxrdAuto-MCP` 0.5.0 |
 |---|---|---|
 | 形态 | 标准 MCP server（stdio） | 同 |
-| 领域核心 | `src/olex2` + `src/adapter` | **同一份**（零修改迁入） |
+| 领域核心 | `src/olex2` + `src/adapter` | **同一份代码**，未重写 |
 | npm 包名 | `@crystal-agent/crystal-mcp` | `@sxrd-auto/mcp` |
 | 可执行名 | `crystal-mcp` | `sxrd-auto-mcp` |
 | MCP 工具名 | `crystal_*` | `crystal_*`（**不变**） |
 | 工作区目录 | `<ws>/.crystal/` | 同（**不变**，兼容已有数据） |
-| 版本 | 0.4.0 | 0.5.0（分叉起点） |
+| 版本 | 0.4.0 | 0.5.0 |
 | 改进跟踪 | — | `docs/MCP-COMPLIANCE-BACKLOG.md` |
 
-> 领域核心**零修改迁入**的含义包括 §2 的整套结构语义化能力：`structure.ts` 的四级语义树、
-> Cremer–Pople 折叠分析、CSoM 配位对称度量、化学模板库与标注账本都来自上游 `crystal-mcp` v0.4.0，
-> 不是本仓库新增的。本仓库在其上补的是**面向零基础用户的入口层**：`ins_build`（确定性生成 `.ins`）、
-> `add_h`（加氢落地）、跨层菜单导航、Agent Skills 分发，以及 §8 的独立 harness 测试台。
-**分叉时所做的非领域改动**（全部不影响 `src/olex2/` 领域逻辑）：
+> **这是同一条代码历史线的重命名**，不是两个独立项目。`crystal-mcp` 0.4.0 → `SxrdAuto-MCP` 0.5.0
+> 改的是包名、可执行名与文档，领域核心（`src/olex2` + `src/adapter`）未重写。
+>
+> 沿用的既有能力：四级语义树（`structure.ts`）、Cremer–Pople 折叠分析、CSoM 配位对称度量、
+> 化学模板库、标注账本、SHELX 适配器。
+>
+> 0.5.0 新增：面向零基础用户的入口层（`ins_build` 确定性生成 `.ins`、`add_h` 加氢落地、
+> 跨层菜单导航）、Agent Skills 分发、INS 写入保真修复，以及独立 harness 测试台。
+**改名时所做的非领域改动**（均不影响 `src/olex2/` 领域逻辑）：
 
 1. `package.json`：包名、bin、描述、版本 → 0.5.0；
 2. `src/doctor.ts`：`SERVER_VERSION` 改为从 `package.json` 读取（消除漂移）；

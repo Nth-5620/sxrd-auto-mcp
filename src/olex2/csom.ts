@@ -1,10 +1,15 @@
 /**
  * csom.ts —— Continuous Symmetry operation Measure（连续对称操作度量，CSoM），纯 TS。
  *
- * 来源：Nielsen & Sørensen, Nat. Commun. 2025, 16:11122（DOI 10.1038/s41467-025-66054-7）。
- *   论文比较 CSM / CShM / CSoM，明确 CSoM 不受其它方法限制（详见 docs/30 摸底报告）。
- *   GitHub（VRMNielsen）仅示例数据+README，核心程序未公开；本模块按论文公式
- *   Eq.3/Eq.4 自主实现，用 CN9 示例数据作真值基准验证。
+ * 方法学来源：
+ *   Nielsen, V. R. M. & Sørensen, T. J. "Determining molecular structure, coordination
+ *   geometry, and molecular symmetry using a continuous symmetry operation measure software."
+ *   Nature Communications 16, 11122 (2025).  DOI: 10.1038/s41467-025-66054-7
+ *
+ *   论文比较 CSM / CShM / CSoM，指出 CSoM 不受另两种方法的限制（详见 docs/30 摸底报告）。
+ *   作者在 GitHub（VRMNielsen）只公开了示例数据与 README，核心程序未开源；本模块按论文
+ *   Eq.3 / Eq.4 自主实现，并用论文的 CN9 示例数据作真值基准验证。
+ *   若在研究工作中使用本模块，请一并引用上述文献。
  *
  * 核心公式：
  *   SoM(Q, Ô) = ( Σ_k min_j |Q_k − ÔQ_j|² ) / Σ_k |Q_k − Q₀|² · 100/N   （Eq.3，原子置换最近邻匹配）
