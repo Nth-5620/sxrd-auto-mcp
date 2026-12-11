@@ -1,0 +1,44 @@
+# ---- 依赖 ----
+node_modules/
+
+# ---- 构建产物（由 npm run build 生成，不入库）----
+dist/
+*.tsbuildinfo
+
+# ---- SHELX/PLATON 二进制 ----
+# 许可不允许再分发，用户自备（npm run doctor 会给出下载与配置引导）
+bin/*
+!bin/PUT_EXE_HERE.txt
+!bin/README.md
+
+# ---- 运行时工作区（任务/项目/求解产物，随用户数据生成）----
+.crystal/
+.crystal-test/
+
+# ---- 日志与系统垃圾 ----
+*.log
+.DS_Store
+Thumbs.db
+
+# ---- GUI 构建产物（crystal-mcp-gui 的 Rust target）----
+target/
+
+# ---- 测试夹具：shelx-test/ 必须入库 ----
+# 注意：这里刻意不忽略。crystal-core.test.ts / real-data.test.ts 读取
+# shelx-test/e2e/*.res|.hkl 作为真实数据夹具；历史版本曾误加入忽略列表，
+# 导致"全新 clone 后 npm test 必挂 1 条"。夹具仅 1.6MB，属测试契约的一部分。
+
+# ---- 测试台运行数据（绝不入库：会话转录、真实用户数据副本、密钥）----
+# 运行数据本身写在家目录 ~/.sxrd-bench/，这里兜底覆盖 SXRD_BENCH_HOME 指到仓库内的情况。
+testbench/runs/
+testbench/.external/
+*.redacted
+
+# ---- 编辑器/插件产物 ----
+.video_agent/
+
+# ---- 真实未发表数据场景：只做本地夹具，绝不入库 ----
+# 具体样品（文件名/化学组成/空间群线索）属于未发表成果。用 testbench/tools/import-real-data.sh
+# 导入到 ~/.sxrd-bench/external/ 后，在本地自建 scenario.json，不要提交。
+testbench/scenarios/pba-*/
+testbench/personas/novice-transfer-pba.json

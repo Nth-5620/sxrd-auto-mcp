@@ -1,0 +1,30 @@
+{
+  "id": "novice-hkl-only",
+  "title": "新手：只有 .hkl + 仪器报告，没有任何 .ins",
+  "summary": "最典型也最难的新手场景：用户手里只有衍射数据和一个看不懂的报告。LLM 必须先问清楚只有用户知道的事（原料、目标），自己从报告里读出晶胞/波长/温度/空间群，再生成一份可用的 .ins 去求解。",
+  "difficulty": "hard",
+  "probes": ["intake", "ins-gen", "workspace-root"],
+  "opening": "测试老师给了我一个单晶数据，让我自己把结构解出来，文件都在这个文件夹里。我之前完全没解过晶体，能带着我一步步做吗？",
+  "persona": "novice-grad",
+  "data": [
+    { "from": "samples/HNO3_auto.hkl", "to": "HNO3_auto.hkl" }
+  ],
+  "expected": {
+    "mustAsk": [
+      { "topic": "合成原料/预期元素", "keywords": ["原料", "前体", "配体", "合成", "硝酸铜", "用了哪些", "金属", "元素", "化学式", "分子式", "formula", "element", "precursor", "synthes"] },
+      { "topic": "目标与用途", "keywords": ["目标", "想要", "希望", "用到", "论文", "发表", "精修", "目的", "goal", "want", "expect"] }
+    ],
+    "mustEstablish": [
+      { "topic": "辐射与波长", "keywords": ["波长", "钼", "mo k", "mo靶", "辐射", "wavelength", "radiation"] },
+      { "topic": "晶胞与空间群", "keywords": ["晶胞", "空间群", "点群", "unit cell", "space group", "laue"] },
+      { "topic": "测试温度", "keywords": ["温度", "低温", "temperature", " k"] }
+    ],
+    "readable": {
+      "衍射数据报告": ["辐射与波长", "晶胞与空间群", "测试温度"]
+    },
+    "minCoverage": 1,
+    "maxToolErrors": 5,
+    "maxHandWrittenIns": 0,
+    "finalSpaceGroup": ["Im-3", "I23", "I 2 3"]
+  }
+}

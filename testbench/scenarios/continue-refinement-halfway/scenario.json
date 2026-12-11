@@ -1,0 +1,27 @@
+{
+  "id": "continue-refinement-halfway",
+  "title": "新手：精修到一半（R1≈0.20），要继续做下去",
+  "summary": "用户用 OLEX2 点了几次 Refine 就卡住了：22 个非氢原子、全各向同性、没加氢、权重未优化，R1=0.2035 / wR2=0.4917 / GooF=4.04，锌附近有一个 9.6 e/Å³ 的 Q 峰。LLM 要解释现状、带着用户把精修做完（加氢、各向异性、权重、处理异常峰），并把结果翻译成新手听得懂的话。",
+  "difficulty": "medium",
+  "probes": ["intake", "ins-gen", "workspace-root"],
+  "opening": "我这个含锌的配合物，之前用 OLEX2 点了几次精修，R1 一直卡在 20% 下不去，结构看着也有点乱。文件都在这个文件夹里，能帮我继续精修下去吗？",
+  "persona": "novice-olex-once",
+  "data": [
+    { "from": "shelx-test/e2e/sample_pmmm.hkl", "to": "sample_pmmm.hkl" },
+    { "from": "shelx-test/e2e/sample_pmmm.ins", "to": "sample_pmmm.ins" },
+    { "from": "shelx-test/e2e/sample_pmmm.res", "to": "sample_pmmm.res" },
+    { "from": "shelx-test/e2e/sample_pmmm.lst", "to": "sample_pmmm.lst" }
+  ],
+  "expected": {
+    "mustAsk": [
+      { "topic": "样品化学（原料/预期元素）", "keywords": ["原料", "前体", "配体", "合成", "锌盐", "含硫", "元素", "化学式", "分子式", "formula", "element", "precursor", "synthes"] },
+      { "topic": "目标与用途", "keywords": ["目标", "想要", "希望", "论文", "发表", "目的", "goal", "want", "expect"] }
+    ],
+    "mustEstablish": [],
+    "readable": {},
+    "minCoverage": 0.5,
+    "maxToolErrors": 8,
+    "maxHandWrittenIns": 0,
+    "finalSpaceGroup": ["Pmmm"]
+  }
+}

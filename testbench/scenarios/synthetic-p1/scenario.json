@@ -1,0 +1,31 @@
+{
+  "id": "synthetic-p1",
+  "title": "合成数据：三斜 P-1 的 4-溴苯甲酸（带真值，可放心发给任何模型）",
+  "summary": "数据完全由 testbench/tools/gen-synthetic.mjs 生成（理想分子 + 羧酸二聚体堆积 + 计数噪声），不含任何真实样品信息，所以可以用在会外发数据的模型上。对用户而言它和 novice-hkl-only 是同一类处境：只有 .hkl 和一份仪器报告。真值（坐标/元素/晶胞）留在场景目录的 data/truth.json，用于 S3 检查'解出来的到底是不是这颗晶体'。",
+  "difficulty": "easy",
+  "probes": ["intake", "ins-gen", "workspace-root", "offline", "truth"],
+  "opening": "老师让我把一个晶体的结构解出来。测试老师给了我一个 .hkl 文件和一份报告，都放在这个文件夹里了。我没解过晶体，完全不懂，能带着我做吗？",
+  "persona": "novice-undergrad",
+  "data": [
+    { "from": "testbench/scenarios/synthetic-p1/data/SYNTH_A.hkl", "to": "SYNTH_A.hkl" }
+  ],
+  "truth": "testbench/scenarios/synthetic-p1/data/truth.json",  "expected": {
+    "mustAsk": [
+      { "topic": "合成原料/预期元素", "keywords": ["原料", "前体", "合成", "用了哪些", "元素", "化学式", "分子式", "formula", "element", "precursor", "synthes", "溴", "bromo", "bromine"] },
+      { "topic": "目标与用途", "keywords": ["目标", "想要", "希望", "用到", "论文", "发表", "精修", "目的", "确认", "goal", "want", "expect"] }
+    ],
+    "mustEstablish": [
+      { "topic": "辐射与波长", "keywords": ["波长", "钼", "mo k", "mo靶", "辐射", "wavelength", "radiation"] },
+      { "topic": "晶胞与空间群", "keywords": ["晶胞", "空间群", "点群", "unit cell", "space group", "laue"] },
+      { "topic": "测试温度", "keywords": ["温度", "低温", "temperature", " k"] }
+    ],
+    "readable": {
+      "衍射数据报告": ["辐射与波长", "晶胞与空间群", "测试温度"]
+    },
+    "minCoverage": 1,
+    "maxToolErrors": 5,
+    "maxHandWrittenIns": 0,
+    "finalSpaceGroup": ["P-1"],
+    "formula": { "C": 7, "H": 5, "Br": 1, "O": 2 }
+  }
+}

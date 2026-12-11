@@ -1,0 +1,23 @@
+=== SHELX / PLATON 可执行文件放置说明 ===
+
+请将以下程序放入此 bin/ 目录：
+
+【必需程序】
+  shelxt.exe  - 结构求解程序
+  shelxl.exe  - 结构精修程序
+  下载地址: https://shelx.uni-goettingen.de/ (学术免费)
+
+【可选程序】
+  shelxs.exe  - 经典直接法求解
+  shelxd.exe  - 高级直接法求解
+  platon.exe  - CheckCIF 验证 + SQUEEZE
+  下载地址: https://www.platonsoft.nl/
+
+【PLATON 附带文件】(如使用 PLATON，需一并放入)
+  check.def, platon.bin, platon.def, platon.hkp, platon.pjn, platon.sum
+
+【注意事项】
+1. SHELX 程序为学术免费，需从官网下载独立 exe 文件
+2. 不能从 Olex2 中提取 SHELX 程序（Olex2 1.5+ 已将 SHELX 嵌入 DLL）
+3. PLATON 依赖 Salford Fortran 运行时（Salflibc.dll），本程序已自动处理
+4. 放入 bin/ 目录后，重启 CrystalSolveAgent 即可自动识别

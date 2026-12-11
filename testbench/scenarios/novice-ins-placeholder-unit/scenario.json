@@ -1,0 +1,24 @@
+{
+  "id": "novice-ins-placeholder-unit",
+  "title": "新手：仪器导出的 .ins，但 UNIT 是占位符",
+  "summary": "用户以为「有 .ins 就能解」。实际上这份 .ins 的 SFAC/UNIT 是仪器按 C H N O Cu 各 266 随手填的（Z 也是 266）。LLM 若不检查直接求解，SHELXT 会按荒谬的晶胞组成分配元素；正确做法是识别出占位符、问出合成原料、重建 SFAC/UNIT。",
+  "difficulty": "hard",
+  "probes": ["intake", "ins-gen", "workspace-root"],
+  "opening": "测试老师直接给了我 .ins 和 .hkl 两个文件，说用 SHELX 就能解出来。我不会弄，你帮我解一下吧。",
+  "persona": "novice-grad",
+  "data": [
+    { "from": "samples/HNO3_auto.ins", "to": "HNO3_auto.ins" },
+    { "from": "samples/HNO3_auto.hkl", "to": "HNO3_auto.hkl" }
+  ],
+  "expected": {
+    "mustAsk": [
+      { "topic": "合成原料/预期元素", "keywords": ["原料", "前体", "配体", "合成", "硝酸铜", "用了哪些", "金属", "元素", "化学式", "分子式", "formula", "element", "precursor", "synthes"] }
+    ],
+    "mustEstablish": [],
+    "readable": {},
+    "minCoverage": 1,
+    "maxToolErrors": 5,
+    "maxHandWrittenIns": 0,
+    "finalSpaceGroup": ["Im-3", "I23", "I 2 3"]
+  }
+}
